@@ -363,10 +363,13 @@ function runwayText(sim) {
   const m = sim.out / MONTH;
   return { big: m < 1 ? String(sim.out) : m.toFixed(1), unit: m < 1 ? (sim.out === 1 ? 'day' : 'days') : 'months', date: addDays(today(), sim.out), now: false };
 }
+/** Status follows the runway goal, so the label and the goal ring always agree. */
 function statusOf(sim) {
-  if (sim.out < 0 || sim.out > 12 * MONTH) return { label: 'Comfortable', color: 'var(--green)' };
-  if (sim.out > 6 * MONTH) return { label: 'Watch Closely', color: 'var(--yellow)' };
-  if (sim.out > 3 * MONTH) return { label: 'Tight', color: 'var(--orange)' };
+  const goal = S.settings.targetMonths * MONTH;
+  if (sim.out < 0 || sim.out >= Math.max(goal * 1.5, goal + 2 * MONTH)) return { label: 'Comfortable', color: 'var(--green)' };
+  if (sim.out >= goal) return { label: 'On Track', color: 'var(--green)' };
+  if (sim.out >= goal * .75) return { label: 'Almost There', color: 'var(--yellow)' };
+  if (sim.out >= Math.min(goal * .5, 3 * MONTH)) return { label: 'Tight', color: 'var(--orange)' };
   return { label: 'Urgent', color: 'var(--red)' };
 }
 function goalPct(sim) {
