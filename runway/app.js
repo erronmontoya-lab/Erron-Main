@@ -95,6 +95,7 @@ try {
   if (u && ['overview', 'bills', 'income', 'accounts', 'whatif', 'history', 'settings'].includes(u.view)) ui.view = u.view;
   if (u && [6, 12, 24, 36].includes(u.range)) ui.range = u.range;
   if (u && ['all', 'essential', 'extras'].includes(u.billFilter)) ui.billFilter = u.billFilter;
+  if (u && ['cash', 'card'].includes(u.plan)) ui.plan = u.plan;
 } catch (e) {}
 
 /* Change tracking for sync: when the data last changed on this device, and
@@ -170,6 +171,7 @@ const ICON_PATHS = {
   accounts: '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>',
   history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  house: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   minus: '<path d="M5 12h14"/>',
   download: '<path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
@@ -247,9 +249,9 @@ function commit(label, fn) {
  * Render: shell + current view
  * ===================================================================== */
 const VIEWS = {
-  overview: { title: 'Summary', short: 'Summary', icon: 'overview' },
-  bills:    { title: 'Bills', short: 'Bills', icon: 'bills' },
-  income:   { title: 'Income', short: 'Income', icon: 'income' },
+  overview: { title: 'Home', short: 'Home', icon: 'house' },
+  bills:    { title: 'Money', short: 'Money', icon: 'bills' },
+  income:   { title: 'Money', short: 'Money', icon: 'income', nav: false },
   accounts: { title: 'Accounts', short: 'Accounts', icon: 'accounts' },
   whatif:   { title: 'What If', short: 'What If', icon: 'sparkles' },
   history:  { title: 'History', short: 'History', icon: 'history', nav: false },
@@ -298,8 +300,8 @@ function render() {
 }
 
 function renderShell() {
-  const counts = { bills: S.bills.length, income: S.income.length, accounts: S.accounts.length };
-  const current = ui.view === 'history' ? 'accounts' : ui.view;
+  const counts = { bills: S.bills.length + S.income.length, accounts: S.accounts.length };
+  const current = { history: 'accounts', income: 'bills' }[ui.view] || ui.view;
   document.getElementById('nav').innerHTML = Object.entries(VIEWS).filter(([, v]) => v.nav !== false).map(([k, v]) =>
     `<button data-action="tab" data-tab="${k}" ${current === k ? 'aria-current="page"' : ''} aria-label="${v.title}">${ic(v.icon)}<span class="long">${v.title}</span><span class="short">${v.short}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('');
 
@@ -313,10 +315,11 @@ function renderShell() {
   document.getElementById('pageSub').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   const exportBtn = `<button class="btn round" data-action="export" aria-label="Export backup" title="Export Backup">${ic('download')}</button>`;
+  const fab = document.getElementById('fab'); if (fab) fab.hidden = !model;
   const checkin = `<button class="btn primary has-lbl" data-action="checkin" title="Check In">${ic('checkin')}<span class="lbl">Check In</span></button>`;
   const add = (kind, label) => `<button class="btn primary" data-action="add" data-kind="${kind}">${ic('plus')}${label}</button>`;
   const acts = {
-    overview: model ? [exportBtn, checkin] : [],
+    overview: model ? [checkin] : [],
     bills: [add('bill', 'Add Bill')],
     income: [add('income', 'Add Income')],
     accounts: [`<button class="btn has-lbl" data-action="tab" data-tab="history" title="History">${ic('history')}<span class="lbl">History</span></button>`, `<button class="btn has-lbl" data-action="checkin" title="Check In">${ic('checkin')}<span class="lbl">Check In</span></button>`, add('account', 'Add')],
@@ -324,7 +327,9 @@ function renderShell() {
     history: [checkin],
     settings: [exportBtn]
   };
-  document.getElementById('topActions').innerHTML = acts[ui.view].join('');
+  // On computers, Add lives in the header on every page; phones use the round button.
+  const addBtn = model ? `<button class="btn desk-only" data-action="quickadd">${ic('plus')}Add</button>` : '';
+  document.getElementById('topActions').innerHTML = acts[ui.view].concat(addBtn).join('');
 }
 
 function renderBanners() {
@@ -344,7 +349,7 @@ function renderView() {
   const fade = lastView !== ui.view ? ' fade' : '';
   lastView = ui.view;
   app.innerHTML = `<div class="stack${fade}">${views[ui.view]()}</div>`;
-  if (ui.view === 'overview') drawChart(model.all, model.ess, chartRange());
+  if (ui.view === 'overview') drawChart(chartSeries(), chartRange());
   if (ui.view === 'whatif') drawCompare();
   renderSyncStatus();
 }
@@ -379,59 +384,125 @@ const signed = n => `${n >= 0 ? '+' : '−'}${money(Math.abs(n))}`;
 const emptyHTML = (icon, color, title, text, btn = '') => `<div class="empty">${tile(icon, color)}<b>${title}</b>${text}${btn ? `<div>${btn}</div>` : ''}</div>`;
 
 /* =====================================================================
- * Summary (overview)
+ * Home
  * ===================================================================== */
+/** The plan the headline follows: cash only, or cash plus the card. */
+const usingCard = () => ui.plan === 'card' && !!(model && model.cred);
+const planSim = () => (usingCard() ? model.cred : model.all);
+
 function overviewHTML() {
-  return `${heroHTML()}${whatIfHint()}${attentionHTML()}${chartCardHTML()}
-    <div class="cols">${upcomingHTML()}<div class="stack">${creditHTML()}${plannerHTML()}${categoriesHTML()}</div></div>`;
+  return `${heroHTML()}${flowHTML()}${whatIfHint()}${attentionHTML()}${comingUpHTML()}${chartCardHTML()}`;
 }
 
 function heroHTML() {
-  const { all, ess, billsMo, essMo, incMo, cardMin } = model;
-  const r = runwayText(all), re = runwayText(ess), st = statusOf(all);
-  const net = incMo - billsMo - cardMin, tm = S.settings.targetMonths, pct = goalPct(all);
-  const ck = S.checkins, last = ck[ck.length - 1], prev = ck[ck.length - 2];
-  const cashDelta = last && prev ? last.total - prev.total : null;
-  const activeInc = S.income.filter(i => isActive(i) && i.freq !== 'once').length;
-  const counted = S.accounts.filter(a => a.include !== false && a.type !== 'credit').length;
+  const sim = planSim(), card = usingCard();
+  const r = runwayText(sim), st = statusOf(sim);
+  const tm = S.settings.targetMonths, pct = goalPct(sim);
+  const last = S.checkins[S.checkins.length - 1];
+  const cs = C.creditSummary(S);
   const size = 156, stroke = 18, rr = (size - stroke) / 2, circ = 2 * Math.PI * rr;
+  const until = r.now ? '<b>Cash is already below your cushion.</b>'
+    : r.date ? `${card ? 'Using the card, cash' : 'Cash'} lasts until <b>${fmtDate(r.date, { month: 'long', day: 'numeric', year: 'numeric' })}</b>`
+    : `${card ? 'Using the card, cash' : 'Cash'} lasts beyond the ${S.settings.horizon}-month projection`;
+  let cardLine = '';
+  if (card) {
+    const end = sim.out < 0 ? sim.days : sim.out;
+    const toEnd = C.simulate(S, { useCredit: true, creditFrom: sim.creditFrom, days: end }, today());
+    cardLine = `<div class="hero-note">Leaves about <b>${money(toEnd.owed[toEnd.owed.length - 1] || 0)}</b> of card debt and <b>${money(toEnd.interest)}</b> of interest by then.</div>`;
+  }
+  // The goal, in one line
+  let goal;
+  const reached = sim.out < 0 || sim.out / MONTH >= tm;
+  if (reached) goal = `<span style="color:var(--green)">Goal reached</span>`;
+  else if (card) goal = `Short of your goal by ${((tm * MONTH - sim.out) / MONTH).toFixed(1)} months`;
+  else {
+    const gap = C.gapFor(S, tm, false, today());
+    goal = gap === Infinity ? 'Below your cushion now' : `Needs ${money(Math.ceil(gap))}/mo more`;
+  }
   return `
-  <section class="hero">
-    <div class="card hero-main">
-      <div>
-        <div class="k">Runway ${status(st)}</div>
-        <div class="big">${r.big}<small>${r.unit}</small></div>
-        <div class="sub">${r.now ? '<b>Cash is already below your cushion.</b>' : r.date ? `Cash lasts until <b>${fmtDate(r.date, { month: 'long', day: 'numeric', year: 'numeric' })}</b>` : `Cash lasts beyond the ${S.settings.horizon}-month projection`}</div>
-        <div class="hero-meta">
-          <div><div class="mk">Essentials Only</div><div class="mv">${re.big} ${re.unit === 'months' ? 'mo' : re.unit}</div></div>
-          ${model.cred ? (() => { const rc = runwayText(model.cred); return `<div><div class="mk">With Credit</div><div class="mv">${rc.big} ${rc.unit === 'months' ? 'mo' : rc.unit}</div></div>`; })() : `<div><div class="mk">Cushion</div><div class="mv">${money(S.settings.cushion)}</div></div>`}
-          <div><div class="mk">Last Check-In</div><div class="mv">${last ? safeDate(last.date, { month: 'short', day: 'numeric' }) : '—'}</div></div>
-        </div>
+  <section class="card hero-main">
+    <div>
+      <div class="k">Runway ${status(st)}</div>
+      ${model.cred ? `<div class="seg plan-seg" role="group" aria-label="Plan">
+        <button data-action="plan" data-plan="cash" aria-pressed="${!card}">Cash</button>
+        <button data-action="plan" data-plan="card" aria-pressed="${card}">With Card</button>
+      </div>` : ''}
+      <div class="big">${r.big}<small>${r.unit}</small></div>
+      <div class="sub">${until}</div>
+      ${cardLine}
+      <div class="goal-row">
+        <span>Goal <b class="rounded num">${tm}</b> months · ${goal}</span>
+        <span class="stepper sm"><button data-action="goal" data-d="-1" aria-label="Shorter goal">${ic('minus')}</button><button data-action="goal" data-d="1" aria-label="Longer goal">${ic('plus')}</button></span>
       </div>
-      <div class="ring" role="img" aria-label="${Math.round(pct)} percent of a ${tm}-month goal">
-        <svg viewBox="0 0 ${size} ${size}">
-          <circle cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="${st.color}" stroke-opacity=".2" stroke-width="${stroke}"/>
-          <circle class="prog" cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="${st.color}" stroke-width="${stroke}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${(circ * (1 - pct / 100)).toFixed(2)}"/>
-        </svg>
-        <div class="center"><div><div class="p">${Math.round(pct)}%</div><div class="c">of ${tm} mo goal</div></div></div>
+      <div class="hero-meta">
+        <div><div class="mk">Cash Today</div><div class="mv">${money(cashTotal())}</div></div>
+        ${cs.owedAll ? `<div><div class="mk">Card Owed</div><div class="mv">${money(cs.owedAll)}</div></div>` : ''}
+        <div><div class="mk">Last Check-In</div><div class="mv">${last ? safeDate(last.date, { month: 'short', day: 'numeric' }) : '—'}</div></div>
       </div>
     </div>
-    <div class="kpis">
-      ${kpi('Cash on Hand', 'wallet', 'blue', money(cashTotal()), cashDelta === null ? `${counted} account${counted === 1 ? '' : 's'}` : `<span style="color:var(--${cashDelta >= 0 ? 'green' : 'red'})">${signed(cashDelta)}</span> since ${safeDate(prev.date, { month: 'short', day: 'numeric' })}`)}
-      ${kpi('Bills', 'bills', 'orange', money(billsMo), cardMin ? `plus ${money(cardMin)} card minimums per month` : `${money(essMo)} essential per month`)}
-      ${kpi('Income', 'income', 'green', money(incMo), `${activeInc} active source${activeInc === 1 ? '' : 's'} per month`)}
-      ${kpi('Net', net >= 0 ? 'income' : 'down', net >= 0 ? 'green' : 'red', signed(net), net >= 0 ? 'Cash growing each month' : 'Burn per month')}
+    <div class="ring" role="img" aria-label="${Math.round(pct)} percent of a ${tm}-month goal">
+      <svg viewBox="0 0 ${size} ${size}">
+        <circle cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="${st.color}" stroke-opacity=".2" stroke-width="${stroke}"/>
+        <circle class="prog" cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="${st.color}" stroke-width="${stroke}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${(circ * (1 - pct / 100)).toFixed(2)}"/>
+      </svg>
+      <div class="center"><div><div class="p">${Math.round(pct)}%</div><div class="c">of ${tm} mo goal</div></div></div>
     </div>
   </section>`;
 }
-const kpi = (label, icon, color, val, note) => `<div class="card kpi"><div class="kh" style="color:var(--${color})">${ic(icon)}${label}</div><div class="val num">${val}</div><div class="note">${note}</div></div>`;
+
+/** One line of cash flow instead of four tiles. */
+function flowHTML() {
+  const { billsMo, incMo, cardMin } = model;
+  const out = billsMo + cardMin, net = incMo - out;
+  return `<div class="card stats flow">
+    ${stat('Coming In', `<span class="in">${money(incMo)}</span><small>/mo</small>`)}
+    ${stat('Going Out', `${money(out)}<small>/mo</small>`)}
+    ${stat('Net', `<span style="color:var(--${net >= 0 ? 'green' : 'red'})">${signed(net)}</span><small>/mo</small>`)}
+    ${stat('Bills', `${S.bills.length}<small> · ${S.income.length} income</small>`)}
+  </div>`;
+}
+
+/** This week, plus the big one-time items ahead. */
+function comingUpHTML() {
+  const t0 = today();
+  const row = e => {
+    const isNext = parse(e.item.next).getTime() === e.date.getTime();
+    const tag = isNext ? `button type="button" class="list-row has-tile" data-action="settle" data-kind="${e.kind}" data-id="${esc(e.item.id)}"` : 'div class="list-row has-tile"';
+    return `<${tag}>
+      <div class="cal ${e.overdue ? 'over' : ''}"><div class="m">${e.date.toLocaleDateString(undefined, { month: 'short' })}</div><div class="d">${e.date.getDate()}</div></div>
+      <div class="body">
+        <div class="t">${esc(e.item.name)}${e.overdue ? `<span class="tag red">${e.kind === 'bill' ? 'Overdue' : 'Confirm'}</span>` : ''}</div>
+        <div class="s num">Balance after ${money(e.after)}</div>
+      </div>
+      <div class="end"><div class="amt ${e.amount > 0 ? 'in' : ''}">${e.amount > 0 ? '+' : '−'}${money(Math.abs(e.amount), true)}</div></div>
+      ${isNext ? ic('chevron', 'chev') : '<span class="chev-space"></span>'}
+    </${isNext ? 'button' : 'div'}>`;
+  };
+  const week = C.upcoming(S, 7, t0);
+  const out = week.reduce((t, e) => t + (e.amount < 0 ? -e.amount : 0), 0), inn = week.reduce((t, e) => t + (e.amount > 0 ? e.amount : 0), 0);
+  const BIG = ['once', 'quarterly', 'semiannual', 'annual'];
+  const big = C.upcoming(S, 150, t0).filter(e => daysBetween(t0, e.date) >= 7 && BIG.includes(e.item.freq) && Math.abs(e.amount) >= 250).slice(0, 6);
+  const seeAll = `<button type="button" class="list-row action-row" data-action="tab" data-tab="bills">See All Bills and Income</button>`;
+  return `<div class="cols">
+    <section>
+      <div class="sect"><span>This Week</span><span>${money(out)} out · ${money(inn)} in</span></div>
+      <div class="group">${week.length ? week.map(row).join('') : `<div class="list-row"><div class="body l2">Nothing due in the next 7 days</div></div>`}${seeAll}</div>
+      <div class="sect-foot">Tap an item when it goes through to mark it done.</div>
+    </section>
+    <section>
+      <div class="sect"><span>Big Items Ahead</span></div>
+      <div class="group">${big.length ? big.map(row).join('') : `<div class="list-row"><div class="body l2">No large one-time items in the next 5 months</div></div>`}</div>
+      <div class="sect-foot">One-time and occasional payments of $250 or more.</div>
+    </section>
+  </div>`;
+}
 
 function attentionItems() {
   const t0 = today(), A = [];
   const overdue = S.bills.filter(b => parse(b.next) < t0);
   if (overdue.length) A.push(['alert', 'red', `${overdue.length} Bill${overdue.length > 1 ? 's' : ''} Past Due`, `${listNames(overdue)}. If paid, check in to mark ${overdue.length > 1 ? 'them' : 'it'} done.`, `<button class="btn xs tinted" data-action="checkin">Check In</button>`]);
   const cs = C.creditSummary(S);
-  const dupes = cs.owedAll > 0 ? S.bills.filter(b => /\b(card|visa|amex|american express|mastercard|discover)\b/i.test(b.name)) : [];
+  const dupes = cs.owedAll > 0 ? S.bills.filter(b => b.freq !== 'once' && /\b(card|visa|amex|american express|mastercard|discover)\b/i.test(b.name)) : [];
   if (dupes.length) A.push(['accounts', 'indigo', 'Card Payment Listed as a Bill?', `Runway already counts your card minimums. If ${listNames(dupes)} ${dupes.length > 1 ? 'are card payments' : 'is a card payment'}, delete ${dupes.length > 1 ? 'them' : 'it'} so it isn’t counted twice.`, '']);
   const late = S.income.filter(i => parse(i.next) < t0);
   if (late.length) A.push(['clock', 'orange', 'Confirm Income', `${listNames(late)}: mark received or skip`, '']);
@@ -460,69 +531,73 @@ function attentionHTML() {
 }
 
 function chartCardHTML() {
-  const range = chartRange();
+  const range = chartRange(), card = usingCard();
   return `<section class="card" aria-labelledby="chartTitle">
     <div class="card-title">
-      <div><h2 id="chartTitle">Projected Balance</h2><div class="foot13">Day by day, from your real bill and income dates</div></div>
+      <div><h2 id="chartTitle">${card ? 'Cash and Card Debt' : 'Projected Cash'}</h2><div class="foot13">Day by day, from your real bill and income dates</div></div>
       <div class="seg" role="group" aria-label="Chart range">
         ${[6, 12, 24, 36].filter(m => m <= S.settings.horizon).map(m => `<button data-action="range" data-m="${m}" aria-pressed="${range === m}">${m}M</button>`).join('')}
       </div>
     </div>
     <div class="legend">
-      <span><i style="background:var(--s1)"></i>All bills</span>
-      <span><i style="background:var(--s2)"></i>Essentials only</span>
+      <span><i style="background:var(--s1)"></i>${card ? 'Cash, using the card' : 'Cash'}</span>
+      ${card ? '<span><i class="dash" style="border-color:var(--s2)"></i>Card debt</span>' : ''}
       ${S.checkins.length ? '<span><i class="dotkey" style="background:var(--s3)"></i>Actual balance</span>' : ''}
       ${S.settings.cushion ? `<span><i class="dash"></i>Cushion</span>` : ''}
     </div>
     <div class="chart-box" id="chartBox"></div>
-    ${monthTableHTML(model.all, model.ess, range)}
+    ${monthTableHTML(range)}
   </section>`;
+}
+function chartSeries() {
+  const card = usingCard();
+  const s = [{ bal: planSim().bal, out: planSim().out, color: 'var(--s1)', w: 2.25, label: card ? 'Cash, using the card' : 'Cash', area: true }];
+  if (card) s.push({ bal: model.cred.owed, out: -1, color: 'var(--s2)', w: 2, label: 'Card debt', dash: true });
+  return s;
 }
 
-function upcomingHTML() {
-  const t0 = today();
-  const ev = C.upcoming(S, 30, t0);
-  const groups = [['Overdue', e => e.overdue], ['Next 7 Days', e => !e.overdue && daysBetween(t0, e.date) < 7], ['Later This Month', e => !e.overdue && daysBetween(t0, e.date) >= 7]];
-  const row = e => {
-    const isNext = parse(e.item.next).getTime() === e.date.getTime();
-    const tag = isNext ? `button type="button" class="list-row has-tile" data-action="settle" data-kind="${e.kind}" data-id="${esc(e.item.id)}"` : 'div class="list-row has-tile"';
-    return `<${tag}>
-      <div class="cal ${e.overdue ? 'over' : ''}"><div class="m">${e.date.toLocaleDateString(undefined, { month: 'short' })}</div><div class="d">${e.date.getDate()}</div></div>
-      <div class="body">
-        <div class="t">${esc(e.item.name)}${e.overdue ? `<span class="tag red">${e.kind === 'bill' ? 'Overdue' : 'Confirm'}</span>` : ''}</div>
-        <div class="s num">Balance after ${money(e.after)}</div>
-      </div>
-      <div class="end">
-        <div class="amt ${e.amount > 0 ? 'in' : ''}">${e.amount > 0 ? '+' : '−'}${money(Math.abs(e.amount), true)}</div>
-      </div>
-      ${isNext ? ic('chevron', 'chev') : '<span class="chev-space"></span>'}
-    </${isNext ? 'button' : 'div'}>`;
-  };
-  const out = ev.reduce((t, e) => t + (e.amount < 0 ? -e.amount : 0), 0);
-  const inn = ev.reduce((t, e) => t + (e.amount > 0 ? e.amount : 0), 0);
-  return `<section>
-    <div class="card pad" style="margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:16px">
-      <div><h2 style="font-size:17px;font-weight:600">Next 30 Days</h2><div class="foot13">${ev.length} item${ev.length === 1 ? '' : 's'} · tap one to mark it done</div></div>
-      <div style="display:flex;gap:22px;text-align:right">
-        <div><div class="foot13">Out</div><div class="rounded num" style="font-size:20px;font-weight:700">${money(out)}</div></div>
-        <div><div class="foot13">In</div><div class="rounded num in" style="font-size:20px;font-weight:700">${money(inn)}</div></div>
-      </div>
-    </div>
-    ${ev.length ? groups.map(([label, f]) => {
-        const g = ev.filter(f);
-        if (!g.length) return '';
-        const LIMIT = 10, cap = label === 'Later This Month' && g.length > LIMIT + 1;
-        const shown = cap && !ui.showAllUpcoming ? g.slice(0, LIMIT) : g;
-        const more = cap ? `<div class="list-row action-row" data-action="toggle-upcoming" role="button" tabindex="0">${ui.showAllUpcoming ? 'Show Less' : `Show All ${g.length}`}</div>` : '';
-        return `<div class="sect"><span>${label}</span><span>${g.length}</span></div><div class="group" style="margin-bottom:24px">${shown.map(row).join('')}${more}</div>`;
-      }).join('')
-      : `<div class="group">${emptyHTML('calendar', 'red', 'Nothing Due', 'No bills or income in the next 30 days.')}</div>`}
-  </section>`;
+function monthTableHTML(range) {
+  const rows = [], t0 = today(), card = usingCard(), sim = planSim();
+  for (let m = 1; m <= range; m++) {
+    const d = Math.min(sim.bal.length - 1, Math.round(m * MONTH));
+    rows.push(`<div class="list-row"><div class="body">${fmtDate(addDays(t0, d), { month: 'long', year: 'numeric' })}</div><div class="end" style="flex-direction:row;gap:18px"><span class="num" style="color:var(--s1)">${money(sim.bal[d])}</span>${card ? `<span class="num" style="color:var(--orange)">${money(model.cred.owed[d])}</span>` : ''}</div></div>`);
+  }
+  return `<details class="tableview"><summary>${ic('chevron')}Show Month by Month</summary><div class="group"><div class="list-row" style="min-height:36px"><div class="body foot13">Month</div><div class="end foot13" style="flex-direction:row;gap:18px"><span>Cash</span>${card ? '<span>Card debt</span>' : ''}</div></div>${rows.join('')}</div></details>`;
 }
+
+/* Money: one place for bills and income */
+function moneyTabs() {
+  return `<div class="seg money-seg" role="group" aria-label="Bills or income">
+    <button data-action="tab" data-tab="bills" aria-pressed="${ui.view === 'bills'}">Bills <span class="l3">${S.bills.length}</span></button>
+    <button data-action="tab" data-tab="income" aria-pressed="${ui.view === 'income'}">Income <span class="l3">${S.income.length}</span></button>
+  </div>`;
+}
+
+/* Quick add: one button, everything you add */
+const actDlg = document.getElementById('actDlg');
+function quickAdd() {
+  const row = (action, icon, color, title, sub, extra = '') => `<button type="button" class="list-row has-tile" data-action="${action}" ${extra}>${tile(icon, color)}<div class="body"><div class="t">${title}</div><div class="s">${sub}</div></div></button>`;
+  actDlg.innerHTML = `<div class="act-title">Add</div>
+    <div class="group">
+      ${row('checkin', 'checkin', 'blue', 'Check In', 'Update your balances')}
+      ${row('add', 'bills', 'orange', 'Bill or Expense', 'Rent, a loan, groceries…', 'data-kind="bill"')}
+      ${row('add', 'income', 'green', 'Income', 'Benefits, paychecks, side work…', 'data-kind="income"')}
+      ${row('add', 'bank', 'teal', 'Bank Account', 'Checking, savings, cash', 'data-kind="account"')}
+      ${row('add', 'accounts', 'indigo', 'Credit Card', 'Balance, limit and APR', 'data-kind="account" data-type="credit"')}
+      ${row('tab', 'sparkles', 'purple', 'What-If Scenario', 'Try a change without touching your numbers', 'data-tab="whatif"')}
+    </div>
+    <button type="button" class="btn act-cancel" data-act-close>Cancel</button>`;
+  if (dlg.open) dlg.close();
+  actDlg.showModal();
+}
+actDlg.addEventListener('click', e => {
+  if (e.target === actDlg || e.target.closest('[data-act-close]')) { actDlg.close(); return; }
+  if (e.target.closest('[data-action]')) actDlg.close();      // the action itself runs from the page-wide handler
+});
 
 function creditHTML() {
   const cs = C.creditSummary(S);
-  const head = tag => `<div style="display:flex;align-items:center;gap:10px;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px">${tile('accounts', 'indigo', 'sm')}<h2 style="font-size:17px;font-weight:600">Credit Backstop</h2></div>${tag || ''}</div>`;
+  const head = tag => `<div style="display:flex;align-items:center;gap:10px;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px">${tile('accounts', 'indigo', 'sm')}<h2 style="font-size:17px;font-weight:600">Using Your Card</h2></div>${tag || ''}</div>`;
   if (!cs.cards) return `<section class="card pad planner">${head()}
     <p style="margin-top:12px">Add your credit cards to see how many months they could add to your runway, and what the interest would cost.</p>
     <button class="btn tinted" style="margin-top:14px" data-action="add" data-kind="account" data-type="credit">${ic('plus')}Add Credit Card</button></section>`;
@@ -553,24 +628,6 @@ function creditHTML() {
   </section>`;
 }
 
-function plannerHTML() {
-  const tm = S.settings.targetMonths, t0 = today();
-  const gapAll = C.gapFor(S, tm, false, t0), gapEss = C.gapFor(S, tm, true, t0);
-  let ans;
-  if (gapAll === Infinity) ans = `<div class="answer" style="color:var(--red)">Below Cushion</div><p>Your cash is already under your ${money(S.settings.cushion)} cushion. Lower it in Settings, or add money to an account.</p>`;
-  else if (gapAll <= 0.5) ans = `<div class="answer" style="color:var(--green)">You're Covered</div><p>Your cash lasts at least ${tm} months at current bills and income.</p>`;
-  else ans = `<div class="answer num">${money(Math.ceil(gapAll))}<small> per month</small></div>
-       <p>Extra income or cuts to stay above ${money(S.settings.cushion)} for ${tm} months.</p>
-       <p>${gapEss <= 0.5 ? 'Or cut to <b>essentials only</b> — that alone gets you there.' : `On essentials only, you'd still need <b>${money(Math.ceil(gapEss))}</b> per month.`}</p>`;
-  return `<section class="card pad planner">
-    <div style="display:flex;align-items:center;gap:10px">${tile('target', 'red', 'sm')}<h2 style="font-size:17px;font-weight:600">Runway Goal</h2></div>
-    <div class="stepper-row"><span>Stay covered for <b class="rounded num">${tm}</b> months</span>
-      <span class="stepper"><button data-action="goal" data-d="-1" aria-label="Fewer months">${ic('minus')}</button><button data-action="goal" data-d="1" aria-label="More months">${ic('plus')}</button></span></div>
-    ${ans}
-    <div class="note-box">${ic('info')}<span>Plan for a 6–9 month search, plus about a month before the first paycheck lands.</span></div>
-  </section>`;
-}
-
 function categoriesHTML() {
   const by = {};
   for (const b of S.bills) {
@@ -591,15 +648,6 @@ function categoriesHTML() {
   </section>`;
 }
 
-function monthTableHTML(all, ess, range) {
-  const rows = [], t0 = today();
-  for (let m = 1; m <= range; m++) {
-    const d = Math.min(all.bal.length - 1, Math.round(m * MONTH));
-    rows.push(`<div class="list-row"><div class="body">${fmtDate(addDays(t0, d), { month: 'long', year: 'numeric' })}</div><div class="end" style="flex-direction:row;gap:18px"><span class="num" style="color:var(--s1)">${money(all.bal[d])}</span><span class="num l2">${money(ess.bal[d])}</span>${model.cred ? `<span class="num" style="color:var(--orange)">${money(model.cred.owed[d])}</span>` : ''}</div></div>`);
-  }
-  return `<details class="tableview"><summary>${ic('chevron')}Show Month by Month</summary><div class="group"><div class="list-row" style="min-height:36px"><div class="body foot13">Month</div><div class="end foot13" style="flex-direction:row;gap:18px"><span>All bills</span><span>Essentials</span>${model.cred ? '<span>Card debt (with credit)</span>' : ''}</div></div>${rows.join('')}</div></details>`;
-}
-
 /* =====================================================================
  * Lists
  * ===================================================================== */
@@ -617,7 +665,7 @@ function billsView() {
   const total = monthly(active), ess = monthly(active, b => b.essential);
   const f = ui.billFilter;
   const rows = S.bills.filter(b => f === 'all' || (f === 'essential' ? b.essential : !b.essential)).sort((a, b) => a.next.localeCompare(b.next));
-  return `
+  return `${moneyTabs()}
   <div class="card stats">${stat('Per Month', money(total))}${stat('Essential', money(ess))}${stat('Extras', money(total - ess))}${stat('Bills', S.bills.length)}</div>
   <div>
     <div class="toolbar">
@@ -640,7 +688,8 @@ function billsView() {
       : emptyHTML('bills', 'orange', S.bills.length ? 'No Matching Bills' : 'No Bills Yet', S.bills.length ? 'Try a different filter.' : 'Add rent, insurance, phone, loans, groceries and gas.', S.bills.length ? '' : `<button class="btn primary" data-action="add" data-kind="bill">${ic('plus')}Add Bill</button>`)}
     </div>
     <div class="sect-foot">Tap Paid when a bill goes through; it moves to its next due date and comes off the account you choose. Tap the bill itself to edit or delete it.</div>
-  </div>`;
+  </div>
+  ${categoriesHTML()}`;
 }
 
 function incomeView() {
@@ -649,7 +698,7 @@ function incomeView() {
   const next90 = C.upcoming(S, 90, t0).filter(e => e.kind === 'income').reduce((t, e) => t + e.amount, 0);
   const ending = S.income.filter(i => i.end && daysBetween(t0, parse(i.end)) >= 0 && daysBetween(t0, parse(i.end)) <= 90).length;
   const rows = [...S.income].sort((a, b) => a.next.localeCompare(b.next));
-  return `
+  return `${moneyTabs()}
   <div class="card stats">${stat('Per Month', money(model ? model.incMo : 0))}${stat('Next 90 Days', money(next90))}${stat('Active', active.length)}${stat('Ending Soon', ending)}</div>
   <div>
     <div class="group">
@@ -707,6 +756,7 @@ function accountsView() {
   <div>
     <div class="sect"><span>Credit Cards</span></div>
     <div class="wallet">${cards.map(creditCard).join('')}<button class="wadd" data-action="add" data-kind="account" data-type="credit">${ic('plus')}Add Credit Card</button></div>
+    ${model ? `<div style="margin-top:20px">${creditHTML()}</div>` : ''}
     <div class="sect-foot">Cards never count as cash. They extend your runway only for bills marked Can Pay by Card, and only up to ${S.settings.creditCap}% of each limit (change this in Settings).</div>
   </div>`;
 }
@@ -820,21 +870,22 @@ function niceStep(range, target) {
   const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
 }
-function drawChart(all, ess, range) {
+function drawChart(series, range) {
   const box = document.getElementById('chartBox');
-  if (!box) return;
+  if (!box || !series.length) return;
+  const main = series[0];
   const W = Math.max(280, box.clientWidth || 300), Hh = W < 560 ? 230 : 300;
   const M = { l: 46, r: W < 560 ? 8 : 92, t: 18, b: 28 };
   const t0 = today();
-  const days = Math.max(1, Math.min(all.bal.length - 1, Math.round(range * MONTH)));
+  const days = Math.max(1, Math.min(main.bal.length - 1, Math.round(range * MONTH)));
   const cks = S.checkins.map(c => ({ d: daysBetween(t0, parse(c.date)), v: c.total })).filter(c => c.d >= -183 && c.d <= 0);
   const dMin = cks.length ? Math.min(0, ...cks.map(c => c.d)) : 0;
 
   let lo = Math.min(S.settings.cushion, 0), hi = Math.max(S.settings.cushion, 0);
-  for (let d = 0; d <= days; d++) { lo = Math.min(lo, all.bal[d], ess.bal[d]); hi = Math.max(hi, all.bal[d], ess.bal[d]); }
+  for (const s of series) for (let d = 0; d <= days; d++) { lo = Math.min(lo, s.bal[d]); hi = Math.max(hi, s.bal[d]); }
   cks.forEach(c => { lo = Math.min(lo, c.v); hi = Math.max(hi, c.v); });
   if (hi - lo < 1) hi = lo + 1000;
-  // Past the run-out date the lines keep falling; don't let that squeeze
+  // Past the run-out date the cash line keeps falling; don't let that squeeze
   // the months that matter. Show at most ~30% of the height below $0.
   const floor = -Math.max(hi * 0.3, S.settings.cushion, 2000);
   if (lo < floor) lo = floor;
@@ -843,10 +894,13 @@ function drawChart(all, ess, range) {
 
   const x = d => M.l + (d - dMin) / (days - dMin) * (W - M.l - M.r);
   const y = v => M.t + (hi - v) / (hi - lo) * (Hh - M.t - M.b);
-  const path = bal => { let p = ''; for (let d = 0; d <= days; d++) p += (d ? 'L' : 'M') + x(d).toFixed(1) + ' ' + y(bal[d]).toFixed(1); return p; };
+  const seg = (bal, a, b) => { let p = ''; for (let d = a; d <= b; d++) p += (d === a ? 'M' : 'L') + x(d).toFixed(1) + ' ' + y(bal[d]).toFixed(1); return p; };
   const base = y(Math.max(lo, Math.min(hi, 0)));
+  const plotW = W - M.l - M.r, plotH = Hh - M.t - M.b;
 
-  let g = `<defs><linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#0a84ff" stop-opacity=".32"/><stop offset="100%" stop-color="#0a84ff" stop-opacity="0"/></linearGradient></defs>`;
+  let g = `<defs><linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#0a84ff" stop-opacity=".32"/><stop offset="100%" stop-color="#0a84ff" stop-opacity="0"/></linearGradient>
+    <clipPath id="plotClip"><rect x="${M.l}" y="${M.t - 6}" width="${plotW}" height="${plotH + 6}"/></clipPath>
+    <clipPath id="aboveZero"><rect x="${M.l}" y="${M.t - 6}" width="${plotW}" height="${Math.max(0, y(0) - M.t + 6)}"/></clipPath></defs>`;
   for (let v = lo; v <= hi + step / 2; v += step) {
     g += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1" stroke-dasharray="2 4"/>
           <text x="${M.l - 10}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="rgba(235,235,245,.5)">${compact(v)}</text>`;
@@ -863,67 +917,53 @@ function drawChart(all, ess, range) {
     }
     mt = new Date(mt.getFullYear(), mt.getMonth() + 1, 1); idx++;
   }
-  const plotW = W - M.l - M.r, plotH = Hh - M.t - M.b;
-  g += `<defs><clipPath id="plotClip"><rect x="${M.l}" y="${M.t - 6}" width="${plotW}" height="${plotH + 6}"/></clipPath>
-        <clipPath id="aboveZero"><rect x="${M.l}" y="${M.t - 6}" width="${plotW}" height="${Math.max(0, y(0) - M.t + 6)}"/></clipPath></defs>`;
   if (lo < 0) g += `<rect x="${M.l}" y="${y(0)}" width="${plotW}" height="${Hh - M.b - y(0)}" fill="rgba(255,69,58,.07)"/><text x="${W - M.r - 6}" y="${Hh - M.b - 8}" text-anchor="end" font-size="11" font-weight="600" fill="rgba(255,105,97,.7)">Short of cash</text>`;
   if (lo <= 0 && hi >= 0) g += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)" stroke-width="1"/>`;
   if (S.settings.cushion) g += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(S.settings.cushion)}" y2="${y(S.settings.cushion)}" stroke="rgba(235,235,245,.4)" stroke-width="1.25" stroke-dasharray="4 4"/>`;
   if (dMin < 0) g += `<line x1="${x(0)}" x2="${x(0)}" y1="${M.t}" y2="${Hh - M.b}" stroke="var(--axis)" stroke-dasharray="2 3"/><text x="${x(0) + 6}" y="${M.t + 2}" font-size="11" font-weight="600" fill="rgba(235,235,245,.6)">Today</text>`;
 
-  const seg = (bal, a, b) => { let p = ''; for (let d = a; d <= b; d++) p += (d === a ? 'M' : 'L') + x(d).toFixed(1) + ' ' + y(bal[d]).toFixed(1); return p; };
-  const line = (sim, color, width) => {
-    const cut = sim.out < 0 || sim.out > days ? days : sim.out;
-    let out = `<path d="${seg(sim.bal, 0, cut)}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round"/>`;
-    if (cut < days) out += `<path d="${seg(sim.bal, cut, days)}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-opacity=".28" stroke-dasharray="3 4"/>`;
-    return out;
-  };
   g += `<g clip-path="url(#plotClip)">`;
-  g += `<path clip-path="url(#aboveZero)" d="${path(all.bal)}L${x(days).toFixed(1)} ${base}L${x(0).toFixed(1)} ${base}Z" fill="url(#areaFill)"/>`;
-  g += line(ess, 'var(--s2)', 2) + line(all, 'var(--s1)', 2.25);
+  g += `<path clip-path="url(#aboveZero)" d="${seg(main.bal, 0, days)}L${x(days).toFixed(1)} ${base}L${x(0).toFixed(1)} ${base}Z" fill="url(#areaFill)"/>`;
+  for (const s of [...series].reverse()) {
+    const cut = s.out < 0 || s.out > days ? days : s.out;
+    g += `<path d="${seg(s.bal, 0, cut)}" fill="none" stroke="${s.color}" stroke-width="${s.w}" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="6 4"' : ''}/>`;
+    if (cut < days) g += `<path d="${seg(s.bal, cut, days)}" fill="none" stroke="${s.color}" stroke-width="${s.w}" stroke-linejoin="round" stroke-opacity=".28" stroke-dasharray="3 4"/>`;
+  }
   g += `</g>`;
   if (cks.length) {
     const pts = [...cks].sort((a, b) => a.d - b.d);
     if (pts.length > 1) g += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + x(p.d) + ' ' + y(p.v)).join('')}" fill="none" stroke="var(--s3)" stroke-width="2"/>`;
     pts.forEach(p => { g += `<circle cx="${x(p.d)}" cy="${y(p.v)}" r="4.5" fill="var(--s3)" stroke="var(--bg-2)" stroke-width="2"/>`; });
   }
-  const mark = (sim, col, below) => {
-    if (sim.out < 0 || sim.out > days) return '';
-    const cx = x(sim.out), cy = y(sim.bal[sim.out]);
-    const label = `Out ${fmtDate(addDays(t0, sim.out), { month: 'short', day: 'numeric' })}`;
-    const w = label.length * 6.4 + 16, ty = below ? cy + 12 : cy - 32;
-    const lx = Math.max(M.l, Math.min(W - M.r - w, cx - w / 2));
-    return `<circle cx="${cx}" cy="${cy}" r="5.5" fill="${col}" stroke="var(--bg-2)" stroke-width="2.5"/>
+  if (main.out >= 0 && main.out <= days) {
+    const cx = x(main.out), cy = y(main.bal[main.out]);
+    const label = `Out ${fmtDate(addDays(t0, main.out), { month: 'short', day: 'numeric' })}`;
+    const w = label.length * 6.4 + 16, ty = cy - 32, lx = Math.max(M.l, Math.min(W - M.r - w, cx - w / 2));
+    g += `<circle cx="${cx}" cy="${cy}" r="5.5" fill="${main.color}" stroke="var(--bg-2)" stroke-width="2.5"/>
       <rect x="${lx}" y="${ty}" width="${w}" height="20" rx="10" fill="#3a3a3c"/>
       <text x="${lx + w / 2}" y="${ty + 14}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${label}</text>`;
-  };
-  g += mark(all, 'var(--s1)', false);
-  if (ess.out !== all.out) g += mark(ess, 'var(--s2)', true);
+  }
   if (M.r > 40) {
     const cy = v => Math.max(M.t + 8, Math.min(Hh - M.b - 4, y(v)));
-    let ya = cy(all.bal[days]), ye = cy(ess.bal[days]);
-    if (Math.abs(ya - ye) < 28) { const mid = (ya + ye) / 2, s = ya <= ye ? -1 : 1; ya = mid + s * 14; ye = mid - s * 14; }
-    g += `<text x="${W - M.r + 10}" y="${ya - 2}" font-size="11" fill="rgba(235,235,245,.55)">All bills</text><text x="${W - M.r + 10}" y="${ya + 12}" font-size="12" font-weight="600" fill="#fff">${compact(all.bal[days])}</text>`;
-    g += `<text x="${W - M.r + 10}" y="${ye - 2}" font-size="11" fill="rgba(235,235,245,.55)">Essentials</text><text x="${W - M.r + 10}" y="${ye + 12}" font-size="12" font-weight="600" fill="#fff">${compact(ess.bal[days])}</text>`;
+    const ys = series.map(s => cy(s.bal[days]));
+    if (ys.length === 2 && Math.abs(ys[0] - ys[1]) < 28) { const mid = (ys[0] + ys[1]) / 2, k = ys[0] <= ys[1] ? -1 : 1; ys[0] = mid + k * 14; ys[1] = mid - k * 14; }
+    series.forEach((s, i) => { g += `<text x="${W - M.r + 10}" y="${ys[i] - 2}" font-size="11" fill="rgba(235,235,245,.55)">${i ? 'Card debt' : 'Cash'}</text><text x="${W - M.r + 10}" y="${ys[i] + 12}" font-size="12" font-weight="600" fill="#fff">${compact(s.bal[days])}</text>`; });
   }
   g += `<g id="hover" style="display:none"><line id="hx" y1="${M.t}" y2="${Hh - M.b}" stroke="rgba(235,235,245,.35)" stroke-width="1"/>
-        <circle id="ha" r="5" fill="var(--s1)" stroke="var(--bg-2)" stroke-width="2.5"/><circle id="he" r="5" fill="var(--s2)" stroke="var(--bg-2)" stroke-width="2.5"/></g>
-        <rect id="hit" x="${M.l}" y="${M.t}" width="${W - M.l - M.r}" height="${Hh - M.t - M.b}" fill="transparent"/>`;
+        ${series.map((s, i) => `<circle id="hd${i}" r="5" fill="${s.color}" stroke="var(--bg-2)" stroke-width="2.5"/>`).join('')}</g>
+        <rect id="hit" x="${M.l}" y="${M.t}" width="${plotW}" height="${plotH}" fill="transparent"/>`;
 
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Projected cash balance over ${range} months">${g}</svg><div class="tip" id="tip"></div>`;
-  const svg = box.querySelector('svg'), tip = box.querySelector('#tip'), hov = svg.querySelector('#hover');
-  const hx = svg.querySelector('#hx'), ha = svg.querySelector('#ha'), he = svg.querySelector('#he');
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(series.map(s => s.label).join(' and '))} over ${range} months">${g}</svg><div class="tip" id="tip"></div>`;
+  const svg = box.querySelector('svg'), tip = box.querySelector('#tip'), hov = svg.querySelector('#hover'), hx = svg.querySelector('#hx');
   const move = ev => {
     const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width);
-    const d = Math.max(dMin, Math.min(days, Math.round(dMin + (px - M.l) / (W - M.l - M.r) * (days - dMin))));
+    const d = Math.max(dMin, Math.min(days, Math.round(dMin + (px - M.l) / plotW * (days - dMin))));
     let rows = '';
     if (d >= 0) {
       hov.style.display = '';
       hx.setAttribute('x1', x(d)); hx.setAttribute('x2', x(d));
-      ha.setAttribute('cx', x(d)); ha.setAttribute('cy', y(all.bal[d]));
-      he.setAttribute('cx', x(d)); he.setAttribute('cy', y(ess.bal[d]));
-      rows = `<div class="row"><span><i style="background:var(--s1)"></i>All bills</span><b class="num">${money(all.bal[d])}</b></div>
-              <div class="row"><span><i style="background:var(--s2)"></i>Essentials only</span><b class="num">${money(ess.bal[d])}</b></div>`;
+      series.forEach((s, i) => { const c = svg.querySelector('#hd' + i); c.setAttribute('cx', x(d)); c.setAttribute('cy', y(s.bal[d])); });
+      rows = series.map(s => `<div class="row"><span><i style="background:${s.color}"></i>${esc(s.label)}</span><b class="num">${money(s.bal[d])}</b></div>`).join('');
     } else {
       hov.style.display = 'none';
       const near = cks.reduce((b, c) => (Math.abs(c.d - d) < Math.abs(b.d - d) ? c : b), cks[0]);
@@ -1827,6 +1867,8 @@ document.addEventListener('click', e => {
     case 'delck': commit('Check-in deleted.', () => { S.checkins = S.checkins.filter(c => c.date !== el.dataset.date); }); break;
     case 'tab': if (VIEWS[el.dataset.tab]) { ui.view = el.dataset.tab; render(); window.scrollTo({ top: 0 }); } break;
     case 'homescreen': homeScreenDialog(); break;
+    case 'quickadd': quickAdd(); break;
+    case 'plan': ui.plan = el.dataset.plan === 'card' ? 'card' : 'cash'; render(); break;
     case 'scenario-new': editScenario(null, el.dataset.type); break;
     case 'scenario-edit': { const sc = S.scenarios.find(x => x.id === el.dataset.id); if (sc) editScenario(sc); break; }
     case 'scenario-toggle': { const sc = S.scenarios.find(x => x.id === el.dataset.id); if (sc) { sc.on = el.checked; render(); } break; }
@@ -1902,7 +1944,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 setInterval(checkDay, 60000);
 
 let rz;
-window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { try { if (ui.view === 'overview' && model) drawChart(model.all, model.ess, chartRange()); if (ui.view === 'whatif') drawCompare(); } catch (err) {} }, 150); });
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { try { if (ui.view === 'overview' && model) drawChart(chartSeries(), chartRange()); if (ui.view === 'whatif') drawCompare(); } catch (err) {} }, 150); });
 window.addEventListener('error', ev => { console.error(ev.error || ev.message); toast('Something went wrong. Your data is saved; try reloading if things look off.'); });
 window.addEventListener('unhandledrejection', ev => { console.error(ev.reason); });
 

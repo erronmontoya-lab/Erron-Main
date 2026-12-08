@@ -191,7 +191,8 @@ async function run(name, fn) {
     await p.click('text=Explore with sample data');
     for (const v of ['bills', 'income', 'accounts', 'history', 'whatif', 'settings', 'overview']) {
       await p.click(`[data-tab=${v}] >> nth=0`);                         // History opens from the Accounts page
-      assert.equal(await p.locator(`nav [data-tab=${v === 'history' ? 'accounts' : v}][aria-current=page]`).count(), 1, v);
+      const navTab = { history: 'accounts', income: 'bills' }[v] || v;      // History is under Accounts, Income under Money
+      assert.equal(await p.locator(`nav [data-tab=${navTab}][aria-current=page]`).count(), 1, v);
     }
     await p.click('[data-tab=bills]');
     await p.click('[data-action=billfilter][data-f=extras]');
@@ -205,8 +206,8 @@ async function run(name, fn) {
     const p = await ctx.newPage();
     await p.goto(URL);
     await p.click('text=Explore with sample data');
-    assert.match(await p.locator('.planner').first().innerText(), /\+\d+(\.\d)? months/);
     await p.click('[data-tab=accounts]');
+    assert.match(await p.locator('.planner').first().innerText(), /Using Your Card[\s\S]*\+\d+(\.\d)? months/);
     await p.click('button.wadd[data-type=credit]');
     assert.equal(await p.locator('dialog [name=type]').inputValue(), 'credit');
     await p.fill('dialog [name=name]', 'Store Card');
@@ -267,6 +268,7 @@ async function run(name, fn) {
     const p = await ctx.newPage();
     await p.goto(URL);
     await p.click('text=Explore with sample data');
+    await p.click('nav [data-tab=bills]');
     await p.click('[data-tab=income]');
     await p.locator('#app .list-row[data-kind=income]').first().click();
     await p.fill('dialog [name=end]', '');
@@ -373,6 +375,36 @@ async function run(name, fn) {
     await p.click('#dlg [data-action=scenario-del]');
     const after = await p.evaluate(k => JSON.parse(localStorage.getItem(k)), 'runway-tracker.v1');
     assert.equal(after.scenarios.length, 1);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  await run('home: plan switch, quick add menu and Money tabs', async () => {
+    const { ctx, errors } = await newCtx();
+    const p = await ctx.newPage();
+    await p.goto(URL);
+    await p.click('text=Explore with sample data');
+    const cashBig = await p.locator('.hero-main .big').innerText();
+    await p.click('[data-action=plan][data-plan=card]');
+    assert.match(await p.locator('.hero-main').innerText(), /Using the card, cash lasts/);
+    assert.match(await p.locator('.hero-main').innerText(), /card debt/);
+    assert.notEqual(await p.locator('.hero-main .big').innerText(), cashBig, 'the headline follows the plan');
+    assert.match(await p.locator('#chartTitle').innerText(), /Card Debt/);
+    await p.click('[data-action=plan][data-plan=cash]');
+    assert.equal(await p.locator('.hero-main .big').innerText(), cashBig);
+    // quick add from anywhere
+    await p.click('nav [data-tab=accounts]');
+    await p.locator('[data-action=quickadd]:visible').first().click();   // header Add on computers, round button on phones
+    assert.ok(await p.locator('#actDlg[open]').isVisible());
+    await p.click('#actDlg [data-action=add][data-kind=bill]');
+    assert.equal(await p.locator('#actDlg[open]').count(), 0, 'menu closes');
+    assert.match(await p.locator('#dlg h3').innerText(), /New Bill/);
+    await p.click('#dlg [data-close] >> nth=0');
+    // Money tabs
+    await p.click('nav [data-tab=bills]');
+    await p.click('[data-tab=income]');
+    assert.equal(await p.locator('nav [data-tab=bills][aria-current=page]').count(), 1);
+    assert.match(await p.locator('#app').innerText(), /Unemployment/);
     assert.deepEqual(errors, []);
     await ctx.close();
   });

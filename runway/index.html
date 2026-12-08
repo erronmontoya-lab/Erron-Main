@@ -394,6 +394,39 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(4px); }
 .frow.stacked input { text-align: left; height: 34px; color: var(--label); }
 .frow.stacked > span { font-size: 12px; color: var(--label-2); font-weight: 500; }
 
+/* home */
+.plan-seg { margin-top: 12px; }
+.plan-seg button { min-width: 70px; }
+.hero-note { font-size: 14px; color: var(--label-2); margin-top: 6px; }
+.hero-note b { color: var(--orange); font-weight: 600; }
+.goal-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 8px 8px 8px 12px; background: rgba(255, 255, 255, .05); border-radius: 10px; font-size: 14px; color: var(--label-2); }
+.goal-row b { color: var(--label); }
+.stepper.sm button { width: 36px; height: 26px; }
+.flow .v small { font-size: 13px; font-weight: 600; color: var(--label-3); letter-spacing: 0; margin-left: 2px; }
+.money-seg { align-self: flex-start; }
+.money-seg button { min-width: 96px; }
+.money-seg .l3 { font-weight: 500; margin-left: 4px; }
+
+/* quick add */
+.fab {
+  position: fixed; right: max(28px, env(safe-area-inset-right, 0px)); bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 45;
+  width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  background: var(--blue); color: #fff; box-shadow: 0 10px 28px rgba(10, 132, 255, .45), 0 2px 6px rgba(0, 0, 0, .4);
+  transition: transform .2s var(--spring);
+}
+.fab:hover { transform: scale(1.06); }
+@media (min-width: 901px) { .fab { display: none; } }
+@media (max-width: 900px) { .desk-only { display: none; } }
+.fab:active { transform: scale(.94); }
+.fab svg.i { width: 26px; height: 26px; stroke-width: 2.4; }
+.fab:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(10, 132, 255, .6); }
+dialog.action-sheet { width: min(420px, calc(100vw - 24px)); background: transparent; padding: 0; box-shadow: none; margin: auto auto 24px; overflow: visible; }
+dialog.action-sheet[open] { animation: sheetUp .38s var(--spring); }
+@keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.action-sheet .act-title { font-size: 13px; font-weight: 600; color: var(--label-2); text-align: center; padding: 0 0 8px; }
+.action-sheet .group { background: rgba(44, 44, 46, .94); backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8); border-radius: 14px; }
+.action-sheet .act-cancel { width: 100%; height: 54px; margin-top: 8px; border-radius: 14px; font-size: 17px; font-weight: 600; color: var(--blue); background: rgba(44, 44, 46, .94); }
+
 /* what if */
 .wi-cols { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; position: relative; }
 .wi-k { font-size: 13px; font-weight: 600; color: var(--label-2); }
@@ -506,12 +539,14 @@ dialog.alert[open] { animation: alertIn .3s var(--spring); }
   .nav button .short { display: block; }
   .header { padding: 24px 16px 14px; }
   .header h1 { font-size: 30px; }
-  .content { padding: 0 16px 110px; }
+  .content { padding: 0 16px 170px; }
   footer.foot { padding: 0 16px 110px; margin-top: -80px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats > div:nth-child(3)::before { display: none; }
   .stats > div:nth-child(n+3) { border-top: .5px solid var(--sep); }
   .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .fab { right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; }
+  dialog.action-sheet { margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-width: 600px) {
   .btn .lbl { display: none; }
@@ -571,6 +606,8 @@ dialog.alert[open] { animation: alertIn .3s var(--spring); }
 </div>
 
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<dialog id="actDlg" class="action-sheet" aria-label="Add"></dialog>
+<button id="fab" class="fab" data-action="quickadd" aria-label="Add" title="Add" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
 <dialog id="alertDlg" class="alert" role="alertdialog" aria-modal="true"></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="core.js"></script>
