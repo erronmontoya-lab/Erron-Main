@@ -317,18 +317,19 @@ function renderShell() {
   const exportBtn = `<button class="btn round" data-action="export" aria-label="Export backup" title="Export Backup">${ic('download')}</button>`;
   const fab = document.getElementById('fab'); if (fab) fab.hidden = !model;
   const checkin = `<button class="btn primary" data-action="checkin" title="Check In">${ic('checkin')}Check In</button>`;
-  const add = (kind, label) => `<button class="btn primary" data-action="add" data-kind="${kind}">${ic('plus')}${label}</button>`;
+  const add = (kind, label) => `<button class="btn primary" data-action="add" data-kind="${kind}">${ic('plus')}<span class="lbl-long">${label}</span><span class="lbl-short">Add</span></button>`;
   const acts = {
     overview: model ? [checkin] : [],
     bills: [add('bill', 'Add Bill')],
     income: [add('income', 'Add Income')],
-    accounts: [`<button class="btn has-lbl" data-action="tab" data-tab="history" title="History">${ic('history')}<span class="lbl">History</span></button>`, `<button class="btn has-lbl" data-action="checkin" title="Check In">${ic('checkin')}<span class="lbl">Check In</span></button>`, add('account', 'Add')],
+    accounts: [`<button class="btn has-lbl" data-action="tab" data-tab="history" title="History">${ic('history')}<span class="lbl">History</span></button>`, `<button class="btn has-lbl" data-action="checkin" title="Check In">${ic('checkin')}<span class="lbl">Check In</span></button>`, add('account', 'Add Account')],
     whatif: [],
     history: [checkin],
     settings: [exportBtn]
   };
-  // On computers, Add lives in the header on every page; phones use the round button.
-  const addBtn = model ? `<button class="btn desk-only" data-action="quickadd">${ic('plus')}Add</button>` : '';
+  // On computers, Add lives in the header; phones use the round button. Pages with their own Add button skip it.
+  const ownAdd = ['bills', 'income', 'accounts'].includes(ui.view);
+  const addBtn = model && !ownAdd ? `<button class="btn desk-only" data-action="quickadd">${ic('plus')}Add</button>` : '';
   document.getElementById('topActions').innerHTML = acts[ui.view].concat(addBtn).join('');
 }
 
@@ -391,7 +392,7 @@ const usingCard = () => ui.plan === 'card' && !!(model && model.cred);
 const planSim = () => (usingCard() ? model.cred : model.all);
 
 function overviewHTML() {
-  return `${heroHTML()}${flowHTML()}${whatIfHint()}${attentionHTML()}${comingUpHTML()}${chartCardHTML()}`;
+  return `<div class="hero-row">${heroHTML()}${flowHTML()}</div>${whatIfHint()}${attentionHTML()}${comingUpHTML()}${chartCardHTML()}`;
 }
 
 function heroHTML() {
@@ -692,7 +693,7 @@ function billsView() {
           </div>
           <div class="end"><div class="amt">${money(b.amount, true)}</div><div class="foot13">${dueText(b, 'bill')}</div></div>
         </button>
-        <button type="button" class="btn xs ${parse(b.next) <= today() ? 'primary' : 'tinted'} row-pay" data-action="settle" data-kind="bill" data-id="${esc(b.id)}" aria-label="Mark ${esc(b.name)} paid">${ic('check')}Paid</button>
+        <button type="button" class="btn xs ${parse(b.next) <= today() ? 'primary' : 'tinted'} row-pay" data-action="settle" data-kind="bill" data-id="${esc(b.id)}" aria-label="Mark ${esc(b.name)} paid">${ic('check')}<span class="lbl">Paid</span></button>
       </div>`).join('')}</div>`).join('')
       : `<div class="group">` + emptyHTML('bills', 'orange', S.bills.length ? 'No Matching Bills' : 'No Bills Yet', S.bills.length ? 'Try a different filter.' : 'Add rent, insurance, phone, loans, groceries and gas.', S.bills.length ? '' : `<button class="btn primary" data-action="add" data-kind="bill">${ic('plus')}Add Bill</button>`) + `</div>`}
     <div class="sect-foot">Tap Paid when a bill goes through; it moves to its next due date and comes off the account you choose. Tap the bill itself to edit or delete it.</div>
@@ -752,7 +753,7 @@ function accountsView() {
       </div>
     </div>`;
   };
-  const tools = a => `<div class="wtools"><button class="btn round xs" data-action="edit" data-kind="account" data-id="${esc(a.id)}" aria-label="Edit" title="Edit">${ic('edit')}</button><button class="btn round xs" data-action="del" data-kind="account" data-id="${esc(a.id)}" aria-label="Delete" title="Delete">${ic('trash')}</button></div>`;
+  const tools = a => `<div class="wtools"><button class="btn round xs" data-action="edit" data-kind="account" data-id="${esc(a.id)}" aria-label="Edit" title="Edit">${ic('edit')}</button></div>`;
   const cash = S.accounts.filter(a => a.type !== 'credit'), cards = S.accounts.filter(a => a.type === 'credit');
   return `
   ${summary([['Cash counted', money(cashTotal())], ['Usable credit', money(cs.usable)], ['Card debt', money(cs.owedAll)], ['Not counted', money(excluded)]])}
@@ -1136,6 +1137,7 @@ function editAccount(a, presetType) {
     <div data-for="credit" ${isCredit ? '' : 'hidden'}>${note('Use the purchase APR from your statement. Promotional 0% offers count as 0 until they end.')}</div>
     ${gap}
     ${grp(`<label class="frow"><span data-label-include>${isCredit ? 'Use for Runway' : 'Count Toward Runway'}</span><input type="checkbox" class="switch" name="include" ${v.include !== false ? 'checked' : ''}></label>`)}
+    ${isNew ? '' : gap + grp(`<button type="button" class="list-row action-row destructive" data-action="del" data-kind="account" data-id="${esc(a.id)}">Delete ${isCredit ? 'Card' : 'Account'}</button>`)}
   `, isNew ? 'Add' : 'Done', fd => {
     const type = fd.type === 'credit' ? 'credit' : 'cash';
     const name = String(fd.name || '').trim().slice(0, 120);

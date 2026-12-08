@@ -714,6 +714,73 @@ dialog { box-shadow: var(--edge), 0 40px 80px -20px rgba(0, 0, 0, .9); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ===================================================================
+   Premium pass 2: layout balance, wallet, phone rows
+   =================================================================== */
+/* Hero beside the monthly flow on wide screens */
+.hero-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 1101px) {
+  .hero-row { grid-template-columns: minmax(0, 1fr) 290px; }
+  .hero-row .stats.flow { grid-template-columns: minmax(0, 1fr); align-content: stretch; }
+  .hero-row .stats.flow > div { padding: 22px 24px; display: flex; flex-direction: column; justify-content: center; }
+  .hero-row .stats.flow > div + div::before { left: 24px; right: 24px; top: 0; bottom: auto; width: auto; height: 1px; }
+  .hero-row .stats.flow .v { font-size: 30px; }
+}
+
+/* Summary strips: evenly spread, divided */
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 0; padding: 0; }
+.summary > div { padding: 16px 20px; position: relative; }
+.summary > div + div::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 1px; background: rgba(255, 255, 255, .08); }
+.summary .sk { font-size: 13px; }
+.summary .sv { font-size: 22px; margin-top: 2px; }
+.money-seg { justify-self: start; width: max-content; }
+
+/* Wallet: titanium credit cards, quieter add tiles */
+.wcard { border-radius: 20px; padding: 20px 22px; }
+.wcard .wtools .btn { width: 30px; height: 30px; }
+.wcard.credit {
+  color: #fff;
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgba(100, 210, 255, .14), transparent 60%),
+    linear-gradient(135deg, #43464f 0%, #2a2c33 50%, #18191d 100%);
+}
+.wcard.credit::after { background: radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, .14), transparent 55%); }
+.wcard.credit .wn, .wcard.credit .wb { text-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.wcard.credit .wtools .btn { background: rgba(255, 255, 255, .14); color: #fff; }
+.wcard.credit .wtools .btn:hover { background: rgba(255, 255, 255, .22); }
+.wcard.credit .wmeter { background: rgba(255, 255, 255, .14); height: 5px; }
+.wcard.credit .wmeter i { background: linear-gradient(90deg, #ffb340, var(--orange)); box-shadow: 0 0 8px rgba(255, 159, 10, .6); }
+.wadd { border-radius: 20px; border: 1px dashed rgba(235, 235, 245, .16); background: rgba(255, 255, 255, .025); color: var(--blue); }
+.wadd:hover { background: rgba(10, 132, 255, .06); border-color: rgba(10, 132, 255, .4); }
+
+/* Bill rows */
+.list-row.split > .row-pay.btn.xs { height: 30px; padding: 0 12px; }
+
+@media (max-width: 600px) {
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+  .summary > div { padding: 14px 16px; }
+  .summary > div:nth-child(odd)::before { display: none; }
+  .summary > div:nth-child(n+3) { border-top: 1px solid rgba(255, 255, 255, .07); }
+  .summary .sv { font-size: 20px; }
+  .summary:has(> div:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .summary:has(> div:nth-child(3):last-child) > div { padding: 14px 12px; }
+  .summary:has(> div:nth-child(3):last-child) > div:nth-child(3)::before { display: block; }
+  .summary:has(> div:nth-child(3):last-child) > div:nth-child(3) { border-top: 0; }
+  .summary:has(> div:nth-child(3):last-child) .sv { font-size: 18px; }
+  .wcard { aspect-ratio: auto; min-height: 168px; gap: 18px; }
+  .wadd { aspect-ratio: auto; flex-direction: row; height: 64px; }
+  .wadd svg.i { width: 20px; height: 20px; }
+  /* Paid becomes a round check so the bill name has room */
+  .list-row.split > .row-pay.btn.xs { width: 34px; height: 34px; padding: 0; border-radius: 50%; margin-right: 12px; }
+  .list-row.split > .row-pay svg.i { width: 16px; height: 16px; }
+}
+.btn .lbl-short { display: none; }
+@media (max-width: 600px) {
+  .btn .lbl-long { display: none; }
+  .btn .lbl-short { display: inline; }
+  .header .actions { flex-wrap: nowrap; }
+}
 </style>
 </head>
 <body>

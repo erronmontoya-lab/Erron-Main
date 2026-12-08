@@ -393,7 +393,7 @@ async function run(name, fn) {
     await p.click('[data-action=plan][data-plan=cash]');
     assert.equal(await p.locator('.hero-main .big').innerText(), cashBig);
     // quick add from anywhere
-    await p.click('nav [data-tab=accounts]');
+    await p.click('nav [data-tab=whatif]');
     await p.locator('[data-action=quickadd]:visible').first().click();   // header Add on computers, round button on phones
     assert.ok(await p.locator('#actDlg[open]').isVisible());
     await p.click('#actDlg [data-action=add][data-kind=bill]');
