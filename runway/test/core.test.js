@@ -128,7 +128,7 @@ test('normalizeState repairs and reports bad data', () => {
   assert.equal(s.bills[1].anchorDay, 30);
   assert.deepEqual(s.income, []);
   assert.deepEqual(s.checkins, [{ date: '2026-11-01', total: 6 }]);
-  assert.deepEqual(s.settings, { cushion: 0, targetMonths: 60, horizon: 24, lastExport: '', creditCap: 80, creditStrategy: 'late' });
+  assert.deepEqual(s.settings, { cushion: 0, targetMonths: 60, horizon: 24, lastExport: '', backupSnooze: '', creditCap: 80, creditStrategy: 'late' });
   assert.ok(warnings.length >= 6, warnings.join('\n'));
 });
 
@@ -387,4 +387,12 @@ test('scenarios combine, and bad or unknown ones are dropped', () => {
   const n = C.normalizeState({ scenarios: [{ type: 'nope' }, { type: 'sell', p: { amount: 0, date: '2027-01-01' } }, { type: 'bill', p: { billId: 'x', from: 'bad' } }, a] }).state.scenarios;
   assert.equal(n.length, 1);
   assert.equal(C.normalizeState({ scenarios: [{ ...a, on: 'yes' }] }).state.scenarios[0].on, false, 'only true turns a scenario on');
+});
+
+test('activity is kept in date order, oldest trimmed first', () => {
+  const s = C.normalizeState({ activity: [
+    { date: '2026-12-07', name: 'B', amount: -1 }, { date: '2026-11-20', name: 'A', amount: 2 },
+    { date: '2026-12-07', name: 'C', amount: -3 }, { date: '2026-11-25', name: 'D', amount: 4 }
+  ] }).state;
+  assert.deepEqual(s.activity.map(a => a.name), ['A', 'D', 'B', 'C']);
 });

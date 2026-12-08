@@ -367,7 +367,7 @@ async function run(name, fn) {
     assert.doesNotMatch(await p.locator('#app').innerText(), /what-ifs? on/);
     // edit, then delete
     await p.click('nav [data-tab=whatif]');
-    await p.locator('[data-action=scenario-edit]').first().click();
+    await p.locator('[data-action=scenario-edit]', { hasText: 'Pauses' }).click();   // the bill scenario (grouped after Sell)
     await p.fill('#dlg [name=months]', '6');
     await p.click('#dlg button.primary');
     assert.match(await p.locator('#app').innerText(), /for 6 months/);

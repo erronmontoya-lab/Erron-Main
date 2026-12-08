@@ -279,6 +279,8 @@ function render() {
   persist();
   requestPersistentStorage();
   renderedDay = iso(today());
+  // What If keeps its order while you toggle; it re-sorts the next time you open it.
+  if (ui.view !== 'whatif') ui.wiPinned = null;
   renderBanners();
   try {
     model = hasData(S) ? computeModel() : null;
@@ -524,8 +526,12 @@ function attentionItems() {
     if (d >= 0 && d <= 60) A.push(['calendar', 'yellow', `${i.name} Ends in ${d} Day${d === 1 ? '' : 's'}`, `Income drops by ${money(i.amount * FREQ[i.freq].perMonth)} per month`, '']);
   }
   const le = S.settings.lastExport, since = le ? daysBetween(parse(le), t0) : null;
-  if (!['synced', 'saving', 'connecting'].includes(sync.status) && (since === null || since > 14))
-    A.push(['shield', 'gray', 'Back Up Your Data', since === null ? 'No backup exported yet' : `Last backup was ${since} days ago`, `<button class="btn xs tinted" data-action="export">Export</button>`]);
+  // Synced households already keep a copy in claude.ai, so a backup is a monthly nudge that can be put off.
+  const synced = ['synced', 'saving', 'connecting'].includes(sync.status);
+  const snoozed = S.settings.backupSnooze && daysBetween(t0, parse(S.settings.backupSnooze)) > 0;
+  if (synced ? !snoozed && (since === null || since > 30) : (since === null || since > 14))
+    A.push(['shield', 'gray', synced ? 'Monthly Backup' : 'Back Up Your Data', since === null ? (synced ? 'Your data syncs, but a file copy is good to have' : 'No backup exported yet') : `Last backup was ${since} days ago`,
+      `${synced ? '<button class="btn xs" data-action="backup-later">Later</button> ' : ''}<button class="btn xs tinted" data-action="export">Export</button>`]);
   return A;
 }
 const listNames = items => items.length <= 3 ? items.map(i => i.name).join(', ') : `${items.slice(0, 3).map(i => i.name).join(', ')} and ${items.length - 3} more`;
@@ -773,9 +779,18 @@ function accountsView() {
   </div>`;
 }
 
+/** Category for an activity line: from the bill it came from, else a best guess from its name. */
+function catOf(name) {
+  const b = S.bills.find(x => x.name === name);
+  if (b) return b.category;
+  const n = String(name).toLowerCase();
+  return /mortgage|hoa|rent/.test(n) ? 'Housing' : /loan|card|paypal|credit/.test(n) ? 'Debt' : /hotel|flight|trip/.test(n) ? 'Personal'
+    : /electric|water|gas \(|utility/.test(n) ? 'Utilities' : /phone|internet/.test(n) ? 'Phone & internet' : /grocer|living/.test(n) ? 'Food'
+    : /insurance/.test(n) ? 'Insurance' : /car|tesla|macan|corvette/.test(n) ? 'Transportation' : 'Other';
+}
 function historyView() {
   const ck = [...S.checkins].reverse();
-  const act = [...S.activity].reverse().slice(0, 50);
+  const act = [...S.activity].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).reverse().slice(0, 50);
   return `<div class="cols">
     <div>
       <div class="sect"><span>Balance Check-Ins</span></div>
@@ -784,14 +799,14 @@ function historyView() {
         return `<div class="list-row has-tile">${tile('checkin', 'blue', 'sm')}
           <div class="body"><div class="t">${safeDate(c.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</div>${ch == null ? '' : `<div class="s" style="color:var(--${ch >= 0 ? 'green' : 'red'})">${signed(ch)}</div>`}</div>
           <div class="amt rounded" style="font-weight:600">${money(c.total)}</div>
-          <button class="btn round xs" data-action="delck" data-date="${esc(c.date)}" aria-label="Delete check-in" title="Delete" style="color:var(--label-2)">${ic('trash')}</button></div>`; }).join('') + (ck.length > 60 ? `<button type="button" class="list-row action-row" data-action="toggle-checkins">${ui.showAllCheckins ? 'Show Recent' : `Show All ${ck.length}`}</button>` : '')
+          <button class="btn round ck-del" data-action="delck" data-date="${esc(c.date)}" aria-label="Delete check-in" title="Delete" style="color:var(--label-2)">${ic('trash')}</button></div>`; }).join('') + (ck.length > 60 ? `<button type="button" class="list-row action-row" data-action="toggle-checkins">${ui.showAllCheckins ? 'Show Recent' : `Show All ${ck.length}`}</button>` : '')
         : emptyHTML('checkin', 'blue', 'No Check-Ins Yet', 'Log your balances weekly to compare reality with the plan.', `<button class="btn primary" data-action="checkin">Check In</button>`)}
       </div>
     </div>
     <div>
       <div class="sect"><span>Recent Activity</span></div>
       <div class="group">
-      ${act.length ? act.map(a => `<div class="list-row has-tile">${tile(a.amount > 0 ? 'income' : 'bills', a.amount > 0 ? 'green' : 'orange', 'sm')}
+      ${act.length ? act.map(a => `<div class="list-row has-tile">${a.amount > 0 ? tile('income', 'green', 'sm') : catTile(catOf(a.name), 'sm')}
           <div class="body"><div class="t">${esc(a.name)}</div><div class="s">${safeDate(a.date, { month: 'short', day: 'numeric' })}${a.account ? ' · ' + esc(a.account) : ''}</div></div>
           <div class="amt ${a.amount > 0 ? 'in' : ''}">${a.amount > 0 ? '+' : '−'}${money(Math.abs(a.amount), true)}</div></div>`).join('')
         : emptyHTML('history', 'gray', 'No Activity Yet', 'Mark bills paid and income received from Summary.')}
@@ -834,7 +849,7 @@ function settingsView() {
 
     <div class="sect"><span>Backup</span></div>
     <div class="group">
-      <div class="list-row has-tile">${tile('archive', 'blue')}<div class="body">Last Exported</div><span class="value">${le ? safeDate(le) : 'Never'}</span>${fresh ? '<span class="tag green">Current</span>' : `<span class="tag orange">${le ? 'Overdue' : 'Needed'}</span>`}</div>
+      <div class="list-row has-tile">${tile('archive', 'blue')}<div class="body">Last Exported</div><span class="value">${le ? safeDate(le) : 'Never'}</span>${fresh ? '<span class="tag green">Current</span>' : ['synced', 'saving', 'connecting'].includes(sync.status) ? '<span class="tag">Monthly</span>' : `<span class="tag orange">${le ? 'Overdue' : 'Needed'}</span>`}</div>
       <div class="list-row action-row" data-action="export" role="button" tabindex="0">Export Backup…</div>
       <div class="list-row action-row" data-action="import" role="button" tabindex="0">Import Backup…</div>
     </div>
@@ -1159,6 +1174,15 @@ function editAccount(a, presetType) {
     return { label: isNew ? `Added ${name}` : `Saved ${name}` };
   });
 }
+/* Check-in: show how each balance moved since last time, as you type. */
+form.addEventListener('input', e => {
+  const row = e.target.closest('.ck-row'); if (!row) return;
+  const tag = row.querySelector('.ck-delta'), was = Number(tag.dataset.was), now = amountOf(e.target.value, { allowNegative: true });
+  if (now === null || Math.abs(now - was) < 0.005) { tag.textContent = `Last time ${money(was)}`; tag.className = 'ck-delta'; return; }
+  const diff = now - was, good = tag.dataset.credit === '1' ? diff < 0 : diff > 0;
+  tag.textContent = `${diff > 0 ? '+' : '−'}${money(Math.abs(diff))} since last time`;
+  tag.className = 'ck-delta ' + (good ? 'up' : 'down');
+});
 /* Switching the type in the account sheet shows the matching fields. */
 form.addEventListener('change', e => {
   if (e.target.name !== 'type') return;
@@ -1183,26 +1207,35 @@ function pastDue() {
   }
   return out.sort((a, b) => a.dates[0] - b.dates[0]);
 }
+/** Keep activity oldest-to-newest by date (ties keep entry order) and drop the oldest past the cap. */
+function trimActivity() {
+  S.activity.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  if (S.activity.length > C.MAX_ACTIVITY) S.activity = S.activity.slice(-C.MAX_ACTIVITY);
+}
 function checkinDialog() {
   if (!S.accounts.length) { editAccount(); return; }
   const due = pastDue();
+  // Not-counted assets (a car's value, a retirement account) are skipped; cards are always asked for.
+  const ckAccs = S.accounts.filter(a => a.type === 'credit' || a.include !== false);
+  const skipped = S.accounts.length - ckAccs.length;
   const dueRows = due.map(({ kind, it, dates }) => frow(
     `${esc(it.name)}<span class="l2" style="display:block;font-size:12px">${dates.length > 1 ? `${dates.length} times since ` : ''}${fmtDate(dates[0], { month: 'short', day: 'numeric' })} · ${kind === 'bill' ? '−' : '+'}${money(it.amount * dates.length, true)}</span>`,
     `<input type="checkbox" class="switch" name="done_${kind}_${esc(it.id)}" checked>`));
   openDialog('Check In', `
     <div class="lead">Enter what each account shows right now.</div>
-    ${grp(...S.accounts.map(a => frow(esc(a.name) + (a.type === 'credit' ? ' <span class="l2">owed</span>' : ''), `<input type="text" inputmode="decimal" name="acc_${esc(a.id)}" value="${a.balance}">`)))}
+    ${grp(...ckAccs.map(a => `<label class="frow ck-row"><span><span>${esc(a.name)}${a.type === 'credit' ? ' <span class="l2">owed</span>' : ''}</span><span class="ck-delta" data-was="${a.balance}" data-credit="${a.type === 'credit' ? 1 : 0}">Last time ${money(a.balance)}</span></span><input type="text" inputmode="decimal" name="acc_${esc(a.id)}" value="${a.balance}"></label>`))}
+    ${skipped ? note(`${skipped} account${skipped === 1 ? '' : 's'} not counted toward runway ${skipped === 1 ? 'isn’t' : 'aren’t'} asked for here. Update ${skipped === 1 ? 'it' : 'them'} from Accounts when the value changes.`) : ''}
     ${due.length ? `${gap}<div class="sect"><span>Already Happened</span><span>${due.length}</span></div>${grp(...dueRows)}
       ${note('These were due before today, so your balances above should already include them. They’ll be marked done and moved to their next date. Switch off anything that hasn’t actually gone through yet.')}` : ''}
   `, 'Save', fd => {
     const vals = {};
-    for (const a of S.accounts) {
+    for (const a of ckAccs) {
       const val = amountOf(fd['acc_' + a.id], { allowNegative: a.type !== 'credit' });
       if (val === null) return { error: `Enter a number for ${a.name}.`, field: 'acc_' + a.id };
       vals[a.id] = val;
     }
     const d = iso(today());
-    S.accounts.forEach(a => { a.balance = vals[a.id]; a.updated = d; });
+    ckAccs.forEach(a => { a.balance = vals[a.id]; a.updated = d; });
     let settled = 0;
     for (const { kind, it, dates } of due) {
       if (!fd[`done_${kind}_${it.id}`]) continue;
@@ -1217,7 +1250,7 @@ function checkinDialog() {
       for (let k = 0; k < dates.length && n; k++) { it.next = n; n = C.nextAfter(it); }
       if (n) it.next = n; else list.splice(list.indexOf(it), 1);
     }
-    if (S.activity.length > C.MAX_ACTIVITY) S.activity = S.activity.slice(-C.MAX_ACTIVITY);
+    trimActivity();
     S.checkins = S.checkins.filter(c => c.date !== d);
     S.checkins.push({ date: d, total: cashTotal() });
     S.checkins.sort((x, y) => x.date.localeCompare(y.date));
@@ -1247,7 +1280,7 @@ function settle(kind, id) {
     const acc = S.accounts.find(a => a.id === fd.acc);
     if (acc) { acc.balance = round2(acc.balance + (acc.type === 'credit' ? amt : kind === 'bill' ? -amt : amt)); acc.updated = iso(today()); }
     S.activity.push({ date: fd.date, name: item.name, amount: kind === 'bill' ? -amt : amt, account: acc ? acc.name : '' });
-    if (S.activity.length > C.MAX_ACTIVITY) S.activity = S.activity.slice(-C.MAX_ACTIVITY);
+    trimActivity();
     countDown(item);
     const n = C.nextAfter(item);
     if (n) item.next = n; else list.splice(list.indexOf(item), 1);
@@ -1259,11 +1292,11 @@ function settle(kind, id) {
  * What If
  * ===================================================================== */
 const WI = {
-  sell:    { icon: 'dollar',    color: 'green',  title: 'Sell Something',        desc: 'A car or other asset, with or without paying off its loan' },
-  bill:    { icon: 'bills',     color: 'orange', title: 'Pause or Change a Bill', desc: 'A mortgage deferral, a lower payment, or cancelling something' },
-  job:     { icon: 'briefcase', color: 'blue',   title: 'New Job',               desc: 'Paychecks start and unemployment stops' },
-  income:  { icon: 'income',    color: 'teal',   title: 'Extra Income',          desc: 'Side work, freelance, or a one-time payment' },
-  expense: { icon: 'cart',      color: 'red',    title: 'New Expense',           desc: 'A one-time cost or a new regular bill' }
+  sell:    { group: 'Selling Something', icon: 'dollar',    color: 'green',  title: 'Sell Something',        desc: 'A car or other asset, with or without paying off its loan' },
+  bill:    { group: 'Bill Changes', icon: 'bills',     color: 'orange', title: 'Pause or Change a Bill', desc: 'A mortgage deferral, a lower payment, or cancelling something' },
+  job:     { group: 'New Job', icon: 'briefcase', color: 'blue',   title: 'New Job',               desc: 'Paychecks start and unemployment stops' },
+  income:  { group: 'Extra Income', icon: 'income',    color: 'teal',   title: 'Extra Income',          desc: 'Side work, freelance, or a one-time payment' },
+  expense: { group: 'New Expenses', icon: 'cart',      color: 'red',    title: 'New Expense',           desc: 'A one-time cost or a new regular bill' }
 };
 const WI_H = () => Math.round(36 * MONTH);
 
@@ -1291,7 +1324,7 @@ function wiSummary(sc) {
     case 'sell': return `+${money(p.amount)} on ${d(p.date)}${p.billId ? ` · stops ${nameOf(S.bills, p.billId)}` : ''}${p.payoff ? ` · pays off ${money(p.payoff)}` : ''}`;
     case 'bill': return p.mode === 'pause'
       ? `Pauses ${nameOf(S.bills, p.billId)} for ${p.months} month${p.months === 1 ? '' : 's'} from ${d(p.from)}`
-      : p.amount === 0 ? `Cancels ${nameOf(S.bills, p.billId)} from ${d(p.from)}` : `${nameOf(S.bills, p.billId)} becomes ${money(p.amount)} from ${d(p.from)}`;
+      : p.amount === 0 ? `Cancels ${nameOf(S.bills, p.billId)} from ${d(p.from)}` : `${nameOf(S.bills, p.billId)} becomes ${money(p.amount)}${(() => { const b = S.bills.find(x => x.id === p.billId); return b && FREQ[b.freq] && b.freq !== 'once' ? ' ' + f(b.freq) + (b.freq !== 'monthly' ? ` (about ${money(Math.round(p.amount * FREQ[b.freq].perMonth))}/mo)` : '') : ''; })()} from ${d(p.from)}`;
     case 'job': return `+${money(p.amount)} ${f(p.freq)} from ${d(p.start)}${p.stopIncomeId ? ` · ends ${nameOf(S.income, p.stopIncomeId)}` : ''}`;
     case 'income': return p.freq === 'once' ? `+${money(p.amount)} on ${d(p.start)}` : `+${money(p.amount)} ${f(p.freq)} from ${d(p.start)}${p.end ? ` to ${d(p.end)}` : ''}`;
     case 'expense': return p.freq === 'once' ? `−${money(p.amount)} on ${d(p.start)}` : `−${money(p.amount)} ${f(p.freq)} from ${d(p.start)}${p.end ? ` to ${d(p.end)}` : ''}`;
@@ -1327,7 +1360,7 @@ function whatIfView() {
     <div class="chart-box" id="wiChart" style="margin:10px 0 0"></div>
   </section>`;
 
-  const rows = S.scenarios.map(sc => {
+  const row = sc => {
     const t = WI[sc.type], alone = wiRun(C.applyScenarios(S, [sc]));
     const d = wiDelta(base.cash, alone.cash), dc = base.cred && alone.cred ? wiDelta(base.cred, alone.cred) : '';
     return `<div class="list-row has-tile split">
@@ -1341,14 +1374,29 @@ function whatIfView() {
       </button>
       <input type="checkbox" class="switch row-switch" data-action="scenario-toggle" data-id="${esc(sc.id)}" ${sc.on ? 'checked' : ''} aria-label="Include ${esc(sc.name)}">
     </div>`;
+  };
+  // Scenarios that are on come first; the rest are grouped by kind. With many, groups start folded.
+  if (!ui.wiPinned) ui.wiPinned = S.scenarios.filter(x => x.on).map(x => x.id);
+  const pinned = new Set(ui.wiPinned.filter(id => S.scenarios.some(x => x.id === id)));
+  const off = S.scenarios.filter(x => !pinned.has(x.id)), fold = S.scenarios.length > 6;
+  ui.wiOpen = ui.wiOpen || {};
+  const groups = Object.keys(WI).map(k => [k, off.filter(x => x.type === k)]).filter(([, l]) => l.length).map(([k, list]) => {
+    const open = !fold || ui.wiOpen[k];
+    return `<div class="wi-group">
+      ${fold ? `<button type="button" class="sect wi-fold" data-action="wi-group" data-type="${k}" aria-expanded="${!!open}"><span>${WI[k].group}</span><span>${list.length} ${ic('chevron', 'chev')}</span></button>`
+             : `<div class="sect"><span>${WI[k].group}</span><span>${list.length}</span></div>`}
+      ${open ? `<div class="group">${list.map(row).join('')}</div>` : ''}
+    </div>`;
   }).join('');
+  const onList = S.scenarios.filter(x => pinned.has(x.id));
 
   const templates = Object.entries(WI).map(([k, t]) => `<button type="button" class="list-row has-tile" data-action="scenario-new" data-type="${k}">${tile(t.icon, t.color)}<div class="body"><div class="t">${t.title}</div><div class="s" style="white-space:normal">${t.desc}</div></div>${ic('chevron', 'chev')}</button>`).join('');
 
   return `${compare}
   <div>
-    <div class="sect"><span>Scenarios</span><span>${on.length} of ${S.scenarios.length} on</span></div>
-    ${S.scenarios.length ? `<div class="group">${rows}</div>` : `<div class="group">${emptyHTML('sparkles', 'blue', 'No Scenarios Yet', 'Pick one below to see how it changes your runway. Your real numbers never change.')}</div>`}
+    ${S.scenarios.length ? `${onList.length ? `<div class="sect"><span>Switched On</span><span>${on.length} of ${S.scenarios.length} on</span></div><div class="group">${onList.map(row).join('')}</div>` : ''}
+      <div class="wi-groups"${onList.length ? ' style="margin-top:28px"' : ''}>${groups}</div>`
+      : `<div class="sect"><span>Scenarios</span></div><div class="group">${emptyHTML('sparkles', 'blue', 'No Scenarios Yet', 'Pick one below to see how it changes your runway. Your real numbers never change.')}</div>`}
     <div class="sect-foot">The number on each scenario is what it adds on its own. Switch several on to see them combined at the top. Scenarios never change your real bills, income or balances, and your household sees the same ones.</div>
   </div>
   <div>
@@ -1482,7 +1530,7 @@ function editScenario(existing, type) {
     const rec = C.normalizeState({ scenarios: [{ id: existing ? existing.id : C.uid(), name: nm, type: t, on: existing ? existing.on : true, p: q }] }).state.scenarios[0];
     if (!rec) return { error: 'That scenario isn’t complete yet.' };
     const i = existing ? S.scenarios.findIndex(x => x.id === existing.id) : -1;
-    if (i >= 0) S.scenarios[i] = rec; else { if (S.scenarios.length >= 30) return { error: 'You can keep up to 30 scenarios. Delete one first.' }; S.scenarios.push(rec); }
+    if (i >= 0) S.scenarios[i] = rec; else { if (S.scenarios.length >= 30) return { error: 'You can keep up to 30 scenarios. Delete one first.' }; S.scenarios.push(rec); if (ui.wiPinned) ui.wiPinned.push(rec.id); }
     return { label: isNew ? `Added ${nm}` : `Saved ${nm}` };
   });
 }
@@ -1892,6 +1940,8 @@ document.addEventListener('click', e => {
       break;
     }
     case 'copylink': copyLink(el); break;
+    case 'backup-later': commit('Backup reminder moved to next month.', () => { S.settings.backupSnooze = iso(addDays(today(), 30)); }); break;
+    case 'wi-group': ui.wiOpen = ui.wiOpen || {}; ui.wiOpen[el.dataset.type] = !ui.wiOpen[el.dataset.type]; render(); break;
     case 'toggle-checkins': ui.showAllCheckins = !ui.showAllCheckins; render(); break;
     case 'toggle-upcoming': ui.showAllUpcoming = !ui.showAllUpcoming; render(); break;
     case 'goal': S.settings.targetMonths = Math.max(1, Math.min(60, S.settings.targetMonths + (+el.dataset.d || 0))); render(); break;

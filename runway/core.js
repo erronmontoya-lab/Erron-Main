@@ -147,7 +147,7 @@
       checkins: [],
       activity: [],
       scenarios: [],
-      settings: { cushion: 0, targetMonths: 12, horizon: 24, lastExport: '', creditCap: 80, creditStrategy: 'late' }
+      settings: { cushion: 0, targetMonths: 12, horizon: 24, lastExport: '', backupSnooze: '', creditCap: 80, creditStrategy: 'late' }
     };
   }
 
@@ -246,6 +246,7 @@
     s.activity = arr(raw.activity, 'activity')
       .filter(a => isISODate(a.date) && Number.isFinite(finite(a.amount, NaN)))
       .map(a => ({ date: a.date, name: str(a.name) || 'Item', amount: round2(finite(a.amount)), account: str(a.account) }))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))   // by date; ties keep entry order
       .slice(-MAX_ACTIVITY);
 
     const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
@@ -253,6 +254,7 @@
     s.settings.targetMonths = clampInt(st.targetMonths, 1, 60, 12);
     s.settings.horizon = [12, 24, 36].includes(+st.horizon) ? +st.horizon : 24;
     s.settings.lastExport = isISODate(st.lastExport) ? st.lastExport : '';
+    s.settings.backupSnooze = isISODate(st.backupSnooze) ? st.backupSnooze : '';
     s.settings.creditCap = clampInt(st.creditCap, 10, 100, 80);
     // 'late': cards cover bills only once cash would otherwise run short (cheapest).
     // 'now': card-eligible bills go on the card from today and the balance is carried.
