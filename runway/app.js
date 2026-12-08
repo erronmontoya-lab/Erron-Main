@@ -441,9 +441,10 @@ function heroHTML() {
       </div>
     </div>
     <div class="ring" role="img" aria-label="${Math.round(pct)} percent of a ${tm}-month goal">
-      <svg viewBox="0 0 ${size} ${size}">
-        <circle cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="${st.color}" stroke-opacity=".2" stroke-width="${stroke}"/>
-        <circle class="prog" cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="${st.color}" stroke-width="${stroke}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${(circ * (1 - pct / 100)).toFixed(2)}"/>
+      <svg viewBox="0 0 ${size} ${size}" style="--ring-glow:${st.color}">
+        <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="${st.color}"/><stop offset="1" stop-color="${st.color}"/></linearGradient></defs>
+        <circle cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="${st.color}" stroke-opacity=".16" stroke-width="${stroke}"/>
+        <circle class="prog" cx="${size / 2}" cy="${size / 2}" r="${rr}" stroke="url(#ringGrad)" stroke-width="${stroke}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${(circ * (1 - pct / 100)).toFixed(2)}"/>
       </svg>
       <div class="center"><div><div class="p">${Math.round(pct)}%</div><div class="c">of ${tm} mo goal</div></div></div>
     </div>
@@ -933,7 +934,7 @@ function drawChart(series, range) {
   g += `<path clip-path="url(#aboveZero)" d="${seg(main.bal, 0, days)}L${x(days).toFixed(1)} ${base}L${x(0).toFixed(1)} ${base}Z" fill="url(#areaFill)"/>`;
   for (const s of [...series].reverse()) {
     const cut = s.out < 0 || s.out > days ? days : s.out;
-    g += `<path d="${seg(s.bal, 0, cut)}" fill="none" stroke="${s.color}" stroke-width="${s.w}" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="6 4"' : ''}/>`;
+    g += `<path d="${seg(s.bal, 0, cut)}" fill="none" stroke="${s.color}" stroke-width="${s.w}" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? 'stroke-dasharray="6 4"' : `style="filter:drop-shadow(0 0 6px color-mix(in srgb, ${s.color} 55%, transparent))"`}/>`;
     if (cut < days) g += `<path d="${seg(s.bal, cut, days)}" fill="none" stroke="${s.color}" stroke-width="${s.w}" stroke-linejoin="round" stroke-opacity=".28" stroke-dasharray="3 4"/>`;
   }
   g += `</g>`;
@@ -1951,6 +1952,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 setInterval(checkDay, 60000);
 
 let rz;
+// Large title tightens into a frosted bar once the page scrolls.
+let scrolledOn = false;
+window.addEventListener('scroll', () => { const on = window.scrollY > 24; if (on !== scrolledOn) { scrolledOn = on; document.body.classList.toggle('scrolled', on); } }, { passive: true });
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { try { if (ui.view === 'overview' && model) drawChart(chartSeries(), chartRange()); if (ui.view === 'whatif') drawCompare(); } catch (err) {} }, 150); });
 window.addEventListener('error', ev => { console.error(ev.error || ev.message); toast('Something went wrong. Your data is saved; try reloading if things look off.'); });
 window.addEventListener('unhandledrejection', ev => { console.error(ev.reason); });
