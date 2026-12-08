@@ -316,7 +316,7 @@ function renderShell() {
 
   const exportBtn = `<button class="btn round" data-action="export" aria-label="Export backup" title="Export Backup">${ic('download')}</button>`;
   const fab = document.getElementById('fab'); if (fab) fab.hidden = !model;
-  const checkin = `<button class="btn primary has-lbl" data-action="checkin" title="Check In">${ic('checkin')}<span class="lbl">Check In</span></button>`;
+  const checkin = `<button class="btn primary" data-action="checkin" title="Check In">${ic('checkin')}Check In</button>`;
   const add = (kind, label) => `<button class="btn primary" data-action="add" data-kind="${kind}">${ic('plus')}${label}</button>`;
   const acts = {
     overview: model ? [checkin] : [],
@@ -437,7 +437,7 @@ function heroHTML() {
       <div class="hero-meta">
         <div><div class="mk">Cash Today</div><div class="mv">${money(cashTotal())}</div></div>
         ${cs.owedAll ? `<div><div class="mk">Card Owed</div><div class="mv">${money(cs.owedAll)}</div></div>` : ''}
-        <div><div class="mk">Last Check-In</div><div class="mv">${last ? safeDate(last.date, { month: 'short', day: 'numeric' }) : '—'}</div></div>
+        <div><div class="mk">Last Check-In</div><div class="mv"${last && daysBetween(parse(last.date), today()) > 7 ? ' style="color:var(--orange)"' : ''}>${last ? (() => { const n = daysBetween(parse(last.date), today()); return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`; })() : '—'}</div></div>
       </div>
     </div>
     <div class="ring" role="img" aria-label="${Math.round(pct)} percent of a ${tm}-month goal">
@@ -458,7 +458,6 @@ function flowHTML() {
     ${stat('Coming In', `<span class="in">${money(incMo)}</span><small>/mo</small>`)}
     ${stat('Going Out', `${money(out)}<small>/mo</small>`)}
     ${stat('Net', `<span style="color:var(--${net >= 0 ? 'green' : 'red'})">${signed(net)}</span><small>/mo</small>`)}
-    ${stat('Bills', `${S.bills.length}<small> · ${S.income.length} income</small>`)}
   </div>`;
 }
 
@@ -471,7 +470,7 @@ function comingUpHTML() {
     return `<${tag}>
       <div class="cal ${e.overdue ? 'over' : ''}"><div class="m">${e.date.toLocaleDateString(undefined, { month: 'short' })}</div><div class="d">${e.date.getDate()}</div></div>
       <div class="body">
-        <div class="t">${esc(e.item.name)}${e.overdue ? `<span class="tag red">${e.kind === 'bill' ? 'Overdue' : 'Confirm'}</span>` : ''}</div>
+        <div class="t">${esc(e.item.name)}${e.overdue ? `<span class="tag orange">${e.kind === 'bill' ? 'Paid?' : 'Received?'}</span>` : ''}</div>
         <div class="s num">Balance after ${money(e.after)}</div>
       </div>
       <div class="end"><div class="amt ${e.amount > 0 ? 'in' : ''}">${e.amount > 0 ? '+' : '−'}${money(Math.abs(e.amount), true)}</div></div>
@@ -500,12 +499,18 @@ function comingUpHTML() {
 function attentionItems() {
   const t0 = today(), A = [];
   const overdue = S.bills.filter(b => parse(b.next) < t0);
-  if (overdue.length) A.push(['alert', 'red', `${overdue.length} Bill${overdue.length > 1 ? 's' : ''} Past Due`, `${listNames(overdue)}. If paid, check in to mark ${overdue.length > 1 ? 'them' : 'it'} done.`, `<button class="btn xs tinted" data-action="checkin">Check In</button>`]);
+  const late = S.income.filter(i => parse(i.next) < t0);
+  const lastCk = S.checkins[S.checkins.length - 1];
+  const ckDays = lastCk ? daysBetween(parse(lastCk.date), t0) : null;
+  if (overdue.length || late.length) {
+    const parts = [overdue.length && `${overdue.length} bill${overdue.length > 1 ? 's' : ''}`, late.length && `${late.length} deposit${late.length > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+    A.push(['checkin', 'blue', lastCk ? `Catch Up Since ${safeDate(lastCk.date, { month: 'short', day: 'numeric' })}` : 'Catch Up', `${parts} came due. Check in with your balances to mark them all done at once.`, `<button class="btn xs primary" data-action="checkin">Check In</button>`]);
+  } else if (S.accounts.length && (ckDays === null || ckDays > 10)) {
+    A.push(['checkin', 'blue', 'Update Your Balances', ckDays === null ? 'No check-ins yet' : `Last check-in was ${ckDays} days ago`, `<button class="btn xs tinted" data-action="checkin">Check In</button>`]);
+  }
   const cs = C.creditSummary(S);
   const dupes = cs.owedAll > 0 ? S.bills.filter(b => b.freq !== 'once' && /\b(card|visa|amex|american express|mastercard|discover)\b/i.test(b.name)) : [];
   if (dupes.length) A.push(['accounts', 'indigo', 'Card Payment Listed as a Bill?', `Runway already counts your card minimums. If ${listNames(dupes)} ${dupes.length > 1 ? 'are card payments' : 'is a card payment'}, delete ${dupes.length > 1 ? 'them' : 'it'} so it isn’t counted twice.`, '']);
-  const late = S.income.filter(i => parse(i.next) < t0);
-  if (late.length) A.push(['clock', 'orange', 'Confirm Income', `${listNames(late)}: mark received or skip`, '']);
   if (model.all.out === 0) A.push(['alert', 'red', 'Below Your Cushion', 'Cash is under your safety cushion right now', '']);
   else if (model.all.out > 0 && model.all.out <= 3 * MONTH) { const re = runwayText(model.ess); A.push(['alert', 'red', 'Less Than 3 Months Left', `Essentials only gives you ${re.big} ${re.unit}`, '']); }
   for (const i of S.income) {
@@ -513,9 +518,6 @@ function attentionItems() {
     const d = daysBetween(t0, parse(i.end));
     if (d >= 0 && d <= 60) A.push(['calendar', 'yellow', `${i.name} Ends in ${d} Day${d === 1 ? '' : 's'}`, `Income drops by ${money(i.amount * FREQ[i.freq].perMonth)} per month`, '']);
   }
-  const lastCk = S.checkins[S.checkins.length - 1];
-  if (S.accounts.length && (!lastCk || daysBetween(parse(lastCk.date), t0) > 10))
-    A.push(['checkin', 'blue', 'Update Your Balances', lastCk ? `Last check-in was ${daysBetween(parse(lastCk.date), t0)} days ago` : 'No check-ins yet', `<button class="btn xs tinted" data-action="checkin">Check In</button>`]);
   const le = S.settings.lastExport, since = le ? daysBetween(parse(le), t0) : null;
   if (!['synced', 'saving', 'connecting'].includes(sync.status) && (since === null || since > 14))
     A.push(['shield', 'gray', 'Back Up Your Data', since === null ? 'No backup exported yet' : `Last backup was ${since} days ago`, `<button class="btn xs tinted" data-action="export">Export</button>`]);
@@ -526,7 +528,7 @@ function attentionHTML() {
   const A = attentionItems();
   if (!A.length) return `<div class="group"><div class="list-row has-tile">${tile('check', 'green')}<div class="body"><div class="t">You're All Set</div><div class="s">No overdue bills, nothing ending soon, backup is current.</div></div></div></div>`;
   return `<div role="status"><div class="sect"><span>Needs Attention</span></div><div class="group">
-    ${A.map(([i, c, t, s, btn]) => `<div class="list-row has-tile">${tile(i, c)}<div class="body"><div class="t">${esc(t)}</div><div class="s">${esc(s)}</div></div>${btn}</div>`).join('')}
+    ${A.map(([i, c, t, s, btn]) => `<div class="list-row has-tile">${tile(i, c)}<div class="body"><div class="t">${esc(t)}</div><div class="s" style="white-space:normal">${esc(s)}</div></div>${btn}</div>`).join('')}
   </div></div>`;
 }
 
@@ -652,29 +654,35 @@ function categoriesHTML() {
  * Lists
  * ===================================================================== */
 const stat = (k, v) => `<div><div class="k">${k}</div><div class="v num">${v}</div></div>`;
+const summary = items => `<div class="summary">${items.map(([k, v]) => `<div><span class="sk">${k}</span><span class="sv num">${v}</span></div>`).join('')}</div>`;
 const dueText = (i, kind) => {
   const d = parse(i.next), days = daysBetween(today(), d);
-  if (days < 0) return `<span class="tag red">${kind === 'income' ? 'Confirm' : 'Overdue'}</span>`;
+  if (days < 0) return `<span style="color:var(--orange);font-weight:600">${safeDate(i.next, { month: 'short', day: 'numeric' })}</span>`;
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   return safeDate(i.next, { month: 'short', day: 'numeric' });
 };
 
+/** Bills by when they're due: now or this week, this month, later. */
+function billGroups(rows) {
+  const t0 = today(), groups = [['Due Now or This Week', []], ['Later This Month', []], ['Next Month and Beyond', []]];
+  for (const b of rows) { const d = daysBetween(t0, parse(b.next)); groups[d < 7 ? 0 : d < 31 ? 1 : 2][1].push(b); }
+  return groups.filter(g => g[1].length);
+}
 function billsView() {
   const active = S.bills.filter(b => isActive(b) && b.freq !== 'once');
   const total = monthly(active), ess = monthly(active, b => b.essential);
   const f = ui.billFilter;
   const rows = S.bills.filter(b => f === 'all' || (f === 'essential' ? b.essential : !b.essential)).sort((a, b) => a.next.localeCompare(b.next));
   return `${moneyTabs()}
-  <div class="card stats">${stat('Per Month', money(total))}${stat('Essential', money(ess))}${stat('Extras', money(total - ess))}${stat('Bills', S.bills.length)}</div>
+  ${summary([['Per month', money(total)], ['Essential', money(ess)], ['Extras', money(total - ess)]])}
   <div>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Filter bills">
         ${[['all', 'All'], ['essential', 'Essential'], ['extras', 'Extras']].map(([k, l]) => `<button data-action="billfilter" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}
       </div>
     </div>
-    <div class="group">
-    ${rows.length ? rows.map(b => `<div class="list-row has-tile split">
+    ${rows.length ? billGroups(rows).map(([label, list]) => `<div class="sect"><span>${label}</span><span>${money(list.reduce((t, b) => t + b.amount, 0))}</span></div><div class="group" style="margin-bottom:22px">${list.map(b => `<div class="list-row has-tile split">
         <button type="button" class="row-main" data-action="edit" data-kind="bill" data-id="${esc(b.id)}" aria-label="Edit ${esc(b.name)}">
           ${catTile(b.category)}
           <div class="body">
@@ -684,9 +692,8 @@ function billsView() {
           <div class="end"><div class="amt">${money(b.amount, true)}</div><div class="foot13">${dueText(b, 'bill')}</div></div>
         </button>
         <button type="button" class="btn xs ${parse(b.next) <= today() ? 'primary' : 'tinted'} row-pay" data-action="settle" data-kind="bill" data-id="${esc(b.id)}" aria-label="Mark ${esc(b.name)} paid">${ic('check')}Paid</button>
-      </div>`).join('')
-      : emptyHTML('bills', 'orange', S.bills.length ? 'No Matching Bills' : 'No Bills Yet', S.bills.length ? 'Try a different filter.' : 'Add rent, insurance, phone, loans, groceries and gas.', S.bills.length ? '' : `<button class="btn primary" data-action="add" data-kind="bill">${ic('plus')}Add Bill</button>`)}
-    </div>
+      </div>`).join('')}</div>`).join('')
+      : `<div class="group">` + emptyHTML('bills', 'orange', S.bills.length ? 'No Matching Bills' : 'No Bills Yet', S.bills.length ? 'Try a different filter.' : 'Add rent, insurance, phone, loans, groceries and gas.', S.bills.length ? '' : `<button class="btn primary" data-action="add" data-kind="bill">${ic('plus')}Add Bill</button>`) + `</div>`}
     <div class="sect-foot">Tap Paid when a bill goes through; it moves to its next due date and comes off the account you choose. Tap the bill itself to edit or delete it.</div>
   </div>
   ${categoriesHTML()}`;
@@ -699,7 +706,7 @@ function incomeView() {
   const ending = S.income.filter(i => i.end && daysBetween(t0, parse(i.end)) >= 0 && daysBetween(t0, parse(i.end)) <= 90).length;
   const rows = [...S.income].sort((a, b) => a.next.localeCompare(b.next));
   return `${moneyTabs()}
-  <div class="card stats">${stat('Per Month', money(model ? model.incMo : 0))}${stat('Next 90 Days', money(next90))}${stat('Active', active.length)}${stat('Ending Soon', ending)}</div>
+  ${summary([['Per month', money(model ? model.incMo : 0)], ['Next 90 days', money(next90)], ['Ending soon', String(ending)]])}
   <div>
     <div class="group">
     ${rows.length ? rows.map(i => `<button type="button" class="list-row has-tile" data-action="edit" data-kind="income" data-id="${esc(i.id)}">
@@ -747,7 +754,7 @@ function accountsView() {
   const tools = a => `<div class="wtools"><button class="btn round xs" data-action="edit" data-kind="account" data-id="${esc(a.id)}" aria-label="Edit" title="Edit">${ic('edit')}</button><button class="btn round xs" data-action="del" data-kind="account" data-id="${esc(a.id)}" aria-label="Delete" title="Delete">${ic('trash')}</button></div>`;
   const cash = S.accounts.filter(a => a.type !== 'credit'), cards = S.accounts.filter(a => a.type === 'credit');
   return `
-  <div class="card stats">${stat('Cash Counted', money(cashTotal()))}${stat('Not Counted', money(excluded))}${stat('Usable Credit', money(cs.usable))}${stat('Card Debt', money(cs.owedAll))}</div>
+  ${summary([['Cash counted', money(cashTotal())], ['Usable credit', money(cs.usable)], ['Card debt', money(cs.owedAll)], ['Not counted', money(excluded)]])}
   <div>
     <div class="sect"><span>Cash</span></div>
     <div class="wallet">${cash.map(cashCard).join('')}<button class="wadd" data-action="add" data-kind="account">${ic('plus')}Add Account</button></div>
