@@ -396,3 +396,19 @@ test('activity is kept in date order, oldest trimmed first', () => {
   ] }).state;
   assert.deepEqual(s.activity.map(a => a.name), ['A', 'D', 'B', 'C']);
 });
+
+test('a bill that pays down a card lowers that card balance', () => {
+  const base = {
+    accounts: [{ id: 'c', name: 'Cash', balance: 10000 }, { id: 'k', name: 'Card', type: 'credit', balance: 3000, limit: 10000, apr: 0 }],
+    bills: [{ id: 'p', name: 'Card payment', amount: 500, freq: 'once', next: '2026-12-16', category: 'Debt' }],
+    income: [], settings: { cushion: 0 }
+  };
+  const t = new Date(2026, 11, 9);
+  const plain = C.simulate(C.normalizeState(base).state, { days: 30 }, t);
+  const linked = C.normalizeState({ ...base, bills: [{ ...base.bills[0], payCard: 'k' }] }).state;
+  assert.equal(linked.bills[0].payCard, 'k');
+  const paid = C.simulate(linked, { days: 30 }, t);
+  assert.equal(plain.owed[10], 3000);
+  assert.equal(paid.owed[10], 2500);
+  assert.equal(paid.bal[10], plain.bal[10], 'the cash leaves either way');
+});

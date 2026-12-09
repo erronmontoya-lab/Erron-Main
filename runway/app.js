@@ -698,7 +698,7 @@ function billsView() {
           ${catTile(b.category)}
           <div class="body">
             <div class="t">${esc(b.name)}${b.essential ? '' : '<span class="tag">Extra</span>'}${b.card ? '<span class="tag blue">Card OK</span>' : ''}</div>
-            <div class="s">${FREQ[b.freq].label} · ${esc(b.category)}${b.end ? ` · until ${safeDate(b.end, { month: 'short', year: 'numeric' })}` : ''}</div>
+            <div class="s">${FREQ[b.freq].label} · ${b.payCard && S.accounts.some(a => a.id === b.payCard) ? 'Pays down ' + esc(S.accounts.find(a => a.id === b.payCard).name) : esc(b.category)}${b.end ? ` · until ${safeDate(b.end, { month: 'short', year: 'numeric' })}` : ''}</div>
           </div>
           <div class="end"><div class="amt">${money(b.amount, true)}</div><div class="foot13">${dueText(b, 'bill')}</div></div>
         </button>
@@ -1087,6 +1087,7 @@ function editBill(b) {
   const isNew = !b;
   const v = b || { name: '', amount: '', freq: 'monthly', next: iso(today()), category: 'Housing', essential: true, end: '' };
   const cats = [...new Set([...CATS, ...S.bills.map(x => x.category)])];
+  const creditCards = S.accounts.filter(a => a.type === 'credit');
   openDialog(isNew ? 'New Bill' : 'Edit Bill', `
     ${isNew ? '' : grp(`<button type="button" class="list-row action-row" data-action="settle" data-kind="bill" data-id="${esc(b.id)}">Mark Paid…</button>`) + gap}
     ${grp(frow('Name', `<input type="text" name="name" required maxlength="120" value="${esc(v.name)}" placeholder="Rent, insurance…">`),
@@ -1101,11 +1102,13 @@ function editBill(b) {
           frow('Essential', `<input type="checkbox" class="switch" name="essential" ${v.essential ? 'checked' : ''}>`),
           frow('Can Pay by Card', `<input type="checkbox" class="switch" name="card" ${v.card ? 'checked' : ''}>`))}
     ${note('Essentials are bills you\'d keep paying on a bare-bones budget. Turn on Can Pay by Card if this biller takes credit cards; when cash runs low, your cards can cover it.')}
+    ${creditCards.length ? gap + grp(frow('Pays Down', `<select name="payCard"><option value="">Nothing</option>${creditCards.map(a => `<option value="${esc(a.id)}" ${v.payCard === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`))
+      + note('For a payment toward a credit card: the cash goes out and that card’s balance drops by the same amount.') : ''}
     ${isNew ? '' : gap + grp(`<button type="button" class="list-row action-row destructive" data-action="del" data-kind="bill" data-id="${esc(b.id)}">Delete Bill</button>`)}
   `, isNew ? 'Add' : 'Done', fd => {
     const r = validateFlow(fd);
     if (r.error) return r;
-    upsert(S.bills, b, { id: b ? b.id : C.uid(), ...r.ok, anchorDay: anchorFor(b, r.ok.next, r.ok.freq), category: String(fd.category || '').trim().slice(0, 40) || 'Other', essential: !!fd.essential, card: !!fd.card });
+    upsert(S.bills, b, { id: b ? b.id : C.uid(), ...r.ok, anchorDay: anchorFor(b, r.ok.next, r.ok.freq), category: String(fd.category || '').trim().slice(0, 40) || 'Other', essential: !!fd.essential, card: !!fd.card && !creditCards.some(a => a.id === fd.payCard), ...(creditCards.some(a => a.id === fd.payCard) ? { payCard: fd.payCard } : {}) });
     return { label: isNew ? `Added ${r.ok.name}` : `Saved ${r.ok.name}` };
   });
 }
@@ -1310,6 +1313,18 @@ function wiCovered(r) {
   if (r.out === 0) return { big: '0', date: 'below your cushion now' };
   return { big: (r.out / MONTH).toFixed(1), date: 'until ' + fmtDate(addDays(today(), r.out), { month: 'short', day: 'numeric', year: 'numeric' }) };
 }
+/** Why a scenario doesn't move the cash date: it starts too late, or what it saves can't cover the bills due that day. */
+function wiWhy(sc, base, alone) {
+  if (base.out < 0) return '';
+  const t0 = today(), p = sc.p, start = p.date || p.from || p.start;
+  const outDate = addDays(t0, base.out), when = fmtDate(outDate, { month: 'short', day: 'numeric' });
+  if (start && isISODate(start) && daysBetween(t0, parse(start)) >= base.out) return `Starts after cash runs out on ${when}`;
+  const diff = alone.bal[base.out] - base.bal[base.out];
+  if (Math.abs(diff) < 1) return '';
+  if (diff < 0) return `Costs ${money(Math.round(-diff))} by ${when}, but cash still runs out the same day`;
+  const big = S.bills.filter(b => C.occurrences(b, addDays(outDate, 1)).some(x => daysBetween(x, outDate) === 0)).sort((a, b) => b.amount - a.amount)[0];
+  return `${sc.type === 'bill' ? 'Saves' : 'Adds'} ${money(Math.round(diff))} by ${when}, not enough to cover ${big ? `the ${money(big.amount)} ${big.name}` : 'what’s due'} that day`;
+}
 const wiDelta = (a, b) => {
   if (a.out < 0 && b.out < 0) return '';
   const d = wiMonths(b) - wiMonths(a);
@@ -1370,6 +1385,7 @@ function whatIfView() {
           <div class="t">${esc(sc.name)}</div>
           <div class="s" style="white-space:normal">${esc(wiSummary(sc))}</div>
           <div class="wi-impact"><span class="tag ${d.startsWith('+') ? 'green' : d.startsWith('−') ? 'red' : ''}">${d || 'No change'}</span>${dc && dc !== d ? `<span class="foot13">${dc} with card</span>` : ''}</div>
+          ${d === '±0 months' ? `<div class="foot13 wi-why">${esc(wiWhy(sc, base.cash, alone.cash))}</div>` : ''}
         </div>
       </button>
       <input type="checkbox" class="switch row-switch" data-action="scenario-toggle" data-id="${esc(sc.id)}" ${sc.on ? 'checked' : ''} aria-label="Include ${esc(sc.name)}">

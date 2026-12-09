@@ -222,7 +222,7 @@
           anchorDay: MONTH_BASED[freq] ? clampInt(it.anchorDay, 1, 31, parse(it.next).getDate()) : undefined
         };
         if (rec.anchorDay === undefined) delete rec.anchorDay;
-        if (isBill) { rec.category = str(it.category, 40) || 'Other'; rec.essential = it.essential !== false; rec.card = it.card === true; }
+        if (isBill) { rec.category = str(it.category, 40) || 'Other'; rec.essential = it.essential !== false; rec.card = it.card === true; if (str(it.payCard, 80)) rec.payCard = str(it.payCard, 80); }
         else {
           const remaining = finite(it.remaining, 0), gross = finite(it.gross, 0);
           if (remaining > 0 && gross > 0) { rec.remaining = round2(Math.min(MAX_AMOUNT, remaining)); rec.gross = round2(Math.min(MAX_AMOUNT, gross)); }
@@ -381,8 +381,15 @@
     // Every card's existing debt costs interest and minimums; only cards
     // used for runway take new charges.
     const cards = s.accounts.filter(a => a.type === 'credit')
-      .map(a => ({ owed: Math.max(0, finite(a.balance)), cap: a.include === false ? 0 : finite(a.limit) * capPct, apr: finite(a.apr) / 100 }))
+      .map(a => ({ id: a.id, owed: Math.max(0, finite(a.balance)), cap: a.include === false ? 0 : finite(a.limit) * capPct, apr: finite(a.apr) / 100 }))
       .sort((x, y) => x.apr - y.apr);
+    // Bills that pay down a card: the cash leaves as usual and that card's balance drops.
+    const toCard = [];
+    for (const bl of s.bills) {
+      if (!bl.payCard || (essentialOnly && !bl.essential)) continue;
+      const c = cards.find(x => x.id === bl.payCard);
+      if (c) for (const d of occurrences(bl, end)) toCard.push([Math.max(0, daysBetween(t0, d)), c, finite(bl.amount)]);
+    }
     const payDays = new Set();
     for (let k = 1; Math.round(k * MONTH) <= days; k++) payDays.add(Math.round(k * MONTH));
 
@@ -401,6 +408,7 @@
         }
       }
       b -= due;                                      // whatever no card could take
+      for (const [day, c, amt] of toCard) if (day === d) c.owed = Math.max(0, c.owed - amt);
       if (payDays.has(d)) {
         for (const c of cards) {
           if (c.owed <= 0.005) continue;
