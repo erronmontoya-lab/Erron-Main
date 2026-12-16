@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Turns the tracker's household/runway document into the iPhone widget's data.json.
-// Usage: node runway/tools/widget-data.js <path to runway.json> > data.json
+// Usage: node widget-data.js <runway.json> [core.js] > data.json   (core.js defaults to ../core.js)
 // The numbers match the app's Home screen: cash runway, runway with the card, cash, card owed, goal, next bills.
 process.env.TZ = process.env.TZ || 'America/Los_Angeles';
 const fs = require('fs');
 const path = require('path');
-const C = require(path.join(__dirname, '..', 'core.js'));
+const C = require(path.resolve(process.argv[3] || path.join(__dirname, '..', 'core.js')));
 
 const file = process.argv[2];
 if (!file) { console.error('usage: widget-data.js <runway.json>'); process.exit(2); }
