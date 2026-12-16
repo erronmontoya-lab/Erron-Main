@@ -1,6 +1,6 @@
 {"skill": "c088a724.41121ce1", "harness": "1.1", 
   "name": "Runway",
-  "prompt": "Create a widget for my iPhone of this tracker that I can monitor my runway",
+  "prompt": "Create a widget for my iPhone of this tracker that I can monitor my runway. Refresh it from the tracker every morning at 7am Pacific.",
   "look": {
     "level": 3,
     "style": "Plain card",
@@ -17,6 +17,6 @@
   "feed": true,
   "updates": [
     { "kind": "clock", "origin": "inferred", "every": 1440 },
-    { "kind": "chat", "origin": "inferred", "words": "new numbers from the tracker, told in a chat" }
+    { "kind": "routine", "origin": "asked", "words": "every morning at 7am Pacific", "cron": "CRON_TZ=America/Los_Angeles 40 6 * * *", "when": "every morning at about 7am Pacific", "reads": [], "most": { "bills": 12 } }
   ]
 }

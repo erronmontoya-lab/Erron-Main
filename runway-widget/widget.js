@@ -34,7 +34,7 @@ function facts(ctx) {
   const left = iso => { const day = dayOf(iso, "UTC"); return isNaN(day) ? null : Math.max(0, day - today); };
   const cashDays = left(d.cashEnd), cardDays = left(d.cardEnd), goal = d.goalMonths > 0 ? d.goalMonths : 4;
   const bills = (Array.isArray(d.bills) ? d.bills : []).filter(b => b && typeof b.name === "string" && dayOf(b.date, "UTC") >= today).slice(0, 40);
-  return { cashDays, cardDays, goal, cash: d.cash, owed: d.owed, bills, today, stale: ctx.now - Date.parse(d.at) > 10 * DAY, at: Date.parse(d.at),
+  return { cashDays, cardDays, goal, cash: d.cash, owed: d.owed, bills, today, stale: ctx.now - Date.parse(d.at) > 36 * 3600000, at: Date.parse(d.at),
     cashMo: cashDays == null ? null : cashDays / MONTH, cardMo: cardDays == null ? null : cardDays / MONTH };
 }
 // The verdict follows the goal, as in the tracker.
@@ -83,7 +83,7 @@ widget = {
         Capsule({ fill: BLUE, width: Math.max(h, x(f.cashMo)), height: h, privacy: true, accentable: true }),
         RoundedRectangle({ radius: 1, fill: ink, width: 2, height: h + 6, offset: { x: Math.min(w - 2, x(f.goal) - 1) } }));
     };
-    const age = f.stale ? HStack({ spacing: 4 }, second("Updated", 13), Text({ date: f.at, style: "relative", font: 13, color: second().color, lineLimit: 1 })) : null;
+    const age = f.stale ? HStack({ spacing: 4 }, Icon("clock", { font: 17, color: second().color, label: "Old numbers" }), second("As of " + sayDay(dayOf(f.at, ctx.timeZone), ctx.locale, { month: "short", day: "numeric" }), 15)) : null;
 
     if (fam === "small") return VStack(col, second("Cash runway", 15), hero(34), until(15), gap, bar(122, 8), gap,
       f.stale ? age : state(15));
