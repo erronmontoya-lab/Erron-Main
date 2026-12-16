@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "months of cash runway, the run-out date, months with the card, status vs goal, cash today, next big bill",
+  "asked": "",
+  "theme": false,
+  "build": "mortgage",
+  "things": ["fuel gauge", "airport runway lights", "calendar month tiles", "activity ring", "hourglass", "departure board"],
+  "ideas": [
+    {"name": "Runway lights", "body": "a row of month lights, lit blue up to the run-out month, dim after", "holds": "lit lights = months of cash, a dimmer tail = extra months with the card, the big number above", "detail": "no plane, no scene", "own": false, "ground": "#0B1220 #12203A #0A84FF #5AC8FA, dark twin #0B1220", "type": "rounded", "rows": "date at left, name, amount right", "fit": 5, "calm": false},
+    {"name": "Month tiles", "body": "a strip of month tiles Dec to Jun, filled through April", "holds": "filled tiles = cash months, outlined tiles = card months, run-out date under", "detail": "no grid lines", "own": false, "ground": "#101418 #1C232B #30D158 #FF9F0A, dark twin #101418", "type": "default", "rows": "tile date, bill name, amount", "fit": 4, "calm": false},
+    {"name": "Goal ring", "body": "one thick ring for share of the 4-month goal around the number", "holds": "ring = goal share, center = months, verdict under", "detail": "no second ring", "own": false, "ground": "#000000 #1C1C1E #0A84FF #FF9F0A, dark twin #000000", "type": "rounded", "rows": "name and amount", "fit": 4, "calm": false},
+    {"name": "Plain card", "body": "white card, ink number, gray date, one blue bar for months left", "holds": "number = months, bar = share of goal, line = run-out date", "detail": "no icon art", "own": false, "ground": "#FFFFFF #F2F2F7 #1C1C1E #0A84FF, dark twin #1C1C1E", "type": "default", "rows": "name, date, amount", "fit": 4, "calm": true}
+  ]
+}

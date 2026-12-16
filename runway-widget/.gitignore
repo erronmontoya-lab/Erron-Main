@@ -1,0 +1,8 @@
+data.json
+preview.json
+index.html
+*.svg
+review.json
+.check*
+.rounds.json
+kept/
