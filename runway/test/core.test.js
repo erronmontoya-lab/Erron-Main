@@ -412,3 +412,12 @@ test('a bill that pays down a card lowers that card balance', () => {
   assert.equal(paid.owed[10], 2500);
   assert.equal(paid.bal[10], plain.bal[10], 'the cash leaves either way');
 });
+
+test('twice-a-month pay lands on the 1st and the 15th of each month', () => {
+  const at = k => C.iso(C.nthOccurrence(C.parse('2027-01-04'), 'semimonthly', k));
+  assert.deepEqual([0, 1, 2, 3].map(at), ['2027-01-15', '2027-02-01', '2027-02-15', '2027-03-01']);
+  assert.equal(C.iso(C.nthOccurrence(C.parse('2028-02-20'), 'semimonthly', 0)), '2028-03-01');
+  assert.equal(C.monthlyOf([{ amount: 1000, freq: 'semimonthly' }], () => true), 2000);
+  const s = C.normalizeState({ scenarios: [{ id: 'a', name: 'Job', type: 'job', on: true, p: { amount: 100, freq: 'semimonthly', start: '2027-01-15' } }] });
+  assert.equal((s.state || s).scenarios[0].p.freq, 'semimonthly');
+});

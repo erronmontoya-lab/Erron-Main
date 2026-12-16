@@ -61,6 +61,7 @@
   const FREQ = {
     weekly:    { label: 'Weekly',        perMonth: 52 / 12 },
     biweekly:  { label: 'Every 2 weeks', perMonth: 26 / 12 },
+    semimonthly: { label: 'Twice a month (1st and 15th)', perMonth: 2 },
     monthly:   { label: 'Monthly',       perMonth: 1 },
     quarterly: { label: 'Quarterly',     perMonth: 1 / 3 },
     semiannual: { label: 'Every 6 months', perMonth: 1 / 6 },
@@ -72,6 +73,11 @@
   function nthOccurrence(base, freq, k, anchorDay) {
     if (freq === 'weekly') return addDays(base, 7 * k);
     if (freq === 'biweekly') return addDays(base, 14 * k);
+    if (freq === 'semimonthly') {
+      // Paid on the 1st and the 15th of each month; the first payday is the first of those on or after `base`.
+      const i = (base.getDate() === 1 ? 0 : base.getDate() <= 15 ? 1 : 2) + k;
+      return new Date(base.getFullYear(), base.getMonth() + Math.floor(i / 2), i % 2 === 0 ? 1 : 15);
+    }
     if (MONTH_BASED[freq]) return addMonths(base, MONTH_BASED[freq] * k, anchorDay);
     return k === 0 ? base : null;
   }
