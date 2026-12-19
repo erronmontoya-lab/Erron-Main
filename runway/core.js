@@ -472,6 +472,28 @@
     return hi;
   }
 
+  /**
+   * The safety net: how long cash covers essential bills if every paycheck stopped today.
+   * Same projection as the runway, with no income and essentials only.
+   */
+  function safetyNet(s, opts = {}, today = new Date()) {
+    return simulate({ ...s, income: [] }, { ...opts, essentialOnly: true }, today);
+  }
+  /** Extra cash needed today for the safety net to last `months`. 0 when it already does. */
+  function safetyGap(s, months, today = new Date()) {
+    const days = Math.round(Math.max(1, finite(months, 4)) * MONTH);
+    const lasts = extra => {
+      const t = { ...s, income: [], accounts: [...s.accounts, { id: '__extra', name: '', type: 'cash', balance: extra, include: true }] };
+      const r = simulate(t, { essentialOnly: true, days }, today);
+      return r.out < 0;
+    };
+    if (lasts(0)) return 0;
+    let lo = 0, hi = 1000;
+    while (!lasts(hi) && hi < 1e10) hi *= 2;
+    for (let n = 0; n < 50 && hi - lo > 1; n++) { const mid = (lo + hi) / 2; if (lasts(mid)) hi = mid; else lo = mid; }
+    return hi;
+  }
+
   /** Events from today through `daysAhead`, including overdue ones, with the running balance after each. */
   function upcoming(s, daysAhead, today = new Date()) {
     const t0 = startOfDay(today), end = addDays(t0, daysAhead), ev = [];
@@ -488,6 +510,6 @@
     pad, iso, isISODate, parse, startOfDay, addDays, addMonths, daysBetween,
     nthOccurrence, occurrences, nextAfter, isActive, benefitEnd, endOf, paymentsLeft,
     round2, finite, uid, blank, normalizeState,
-    SCENARIO_TYPES, applyScenarios, MAX_CHECKINS, cashTotal, creditSummary, minimumPayment, monthlyMinimums, monthlyOf, simulate, planCredit, creditProjection, gapFor, upcoming
+    SCENARIO_TYPES, applyScenarios, MAX_CHECKINS, cashTotal, creditSummary, minimumPayment, monthlyMinimums, monthlyOf, simulate, planCredit, creditProjection, gapFor, safetyNet, safetyGap, upcoming
   };
 });

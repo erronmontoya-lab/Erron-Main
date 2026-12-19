@@ -269,9 +269,10 @@ function computeModel() {
     ess: C.simulate(S, { essentialOnly: true, days: H }, t0),
     billsMo: monthly(S.bills, b => b.freq !== 'once' && isActive(b)),
     essMo: monthly(S.bills, b => b.freq !== 'once' && b.essential && isActive(b)),
-    incMo: monthly(S.income, i => i.freq !== 'once' && isActive(i)),
+    incMo: monthly(S.income, i => i.freq !== 'once' && isActive(i) && (!C.endOf(i) || daysBetween(t0, parse(C.endOf(i))) > 60)), // income ending within 60 days doesn't count toward the monthly picture
     cardMin: C.monthlyMinimums(S),
-    cred: C.creditSummary(S).cards ? C.creditProjection(S, { days: H }, t0) : null
+    cred: C.creditSummary(S).cards ? C.creditProjection(S, { days: H }, t0) : null,
+    safe: C.safetyNet(S, { days: H }, t0)
   };
 }
 
@@ -309,8 +310,9 @@ function renderShell() {
 
   const side = document.getElementById('sideStatus');
   if (model) {
-    const r = runwayText(model.all), st = statusOf(model.all);
-    side.innerHTML = `<div class="side-widget">${ringSVG(goalPct(model.all), st.color, 40, 5)}<div><div class="k">Runway</div><div class="v">${r.big} <small>${r.unit === 'months' ? 'mo' : r.unit}</small></div></div></div>`;
+    const sm = isEmployed() ? model.safe : model.all;
+    const r = runwayText(sm), st = isEmployed() ? safetyStatus(sm) : statusOf(sm);
+    side.innerHTML = `<div class="side-widget">${ringSVG(goalPct(sm), st.color, 40, 5)}<div><div class="k">${isEmployed() ? 'Safety Net' : 'Runway'}</div><div class="v">${r.big} <small>${r.unit === 'months' ? 'mo' : r.unit}</small></div></div></div>`;
   } else side.innerHTML = '';
 
   document.getElementById('pageTitle').textContent = VIEWS[ui.view].title;
@@ -374,6 +376,15 @@ function statusOf(sim) {
   if (sim.out >= Math.min(goal * .5, 3 * MONTH)) return { label: 'Tight', color: 'var(--orange)' };
   return { label: 'Urgent', color: 'var(--red)' };
 }
+/** With income that keeps cash from ever running out, the headline becomes the safety net. */
+const isEmployed = () => !!(model && model.all.out < 0 && model.safe);
+/** Safety-net status: never red while income covers the bills. */
+function safetyStatus(sim) {
+  const goal = S.settings.targetMonths * MONTH;
+  if (sim.out < 0 || sim.out >= goal) return { label: 'Fully Funded', color: 'var(--green)' };
+  if (sim.out >= goal * .5) return { label: 'Building', color: 'var(--yellow)' };
+  return { label: 'Thin', color: 'var(--orange)' };
+}
 function goalPct(sim) {
   const have = sim.out < 0 ? Infinity : sim.out;
   return Math.max(1, Math.min(100, (have / (S.settings.targetMonths * MONTH)) * 100));
@@ -401,16 +412,23 @@ function overviewHTML() {
 }
 
 function heroHTML() {
-  const sim = planSim(), card = usingCard();
-  const r = runwayText(sim), st = statusOf(sim);
+  const safe = isEmployed();
+  const sim = safe ? model.safe : planSim(), card = !safe && usingCard();
+  const r = runwayText(sim), st = safe ? safetyStatus(sim) : statusOf(sim);
   const tm = S.settings.targetMonths, pct = goalPct(sim);
   const last = S.checkins[S.checkins.length - 1];
   const cs = C.creditSummary(S);
   const size = 156, stroke = 18, rr = (size - stroke) / 2, circ = 2 * Math.PI * rr;
-  const until = r.now ? '<b>Cash is already below your cushion.</b>'
+  const until = safe ? (r.now ? '<b>Savings are already below your cushion.</b>'
+      : r.date ? `If all income stopped, savings cover essential bills until <b>${fmtDate(r.date, { month: 'long', day: 'numeric', year: 'numeric' })}</b>`
+      : `If all income stopped, savings cover essential bills beyond the ${S.settings.horizon}-month projection`)
+    : r.now ? '<b>Cash is already below your cushion.</b>'
     : r.date ? `${card ? 'Using the card, cash' : 'Cash'} lasts until <b>${fmtDate(r.date, { month: 'long', day: 'numeric', year: 'numeric' })}</b>`
     : `${card ? 'Using the card, cash' : 'Cash'} lasts beyond the ${S.settings.horizon}-month projection`;
   let cardLine = '';
+  // Growth from the projection itself, so one-time bills and income that ends soon are counted.
+  const yr = Math.min(365, model.all.bal.length - 1), net = yr > 0 ? (model.all.bal[yr] - model.all.bal[0]) / (yr / MONTH) : 0;
+  if (safe) cardLine = `<div class="hero-note">With your income, cash never runs out${net > 0 ? ` and grows about <b>${money(Math.round(net / 50) * 50)}</b> a month over the next year` : ''}.</div>`;
   if (card) {
     const end = sim.out < 0 ? sim.days : sim.out;
     const toEnd = C.simulate(S, { useCredit: true, creditFrom: sim.creditFrom, days: end }, today());
@@ -420,6 +438,11 @@ function heroHTML() {
   let goal;
   const reached = sim.out < 0 || sim.out / MONTH >= tm;
   if (reached) goal = `<span style="color:var(--green)">Goal reached</span>`;
+  else if (safe) {
+    const gap = C.safetyGap(S, tm, today());
+    const when = net > 0 ? fmtDate(addDays(today(), Math.ceil(gap / net * MONTH)), { month: 'short', year: 'numeric' }) : '';
+    goal = `Needs ${money(Math.ceil(gap / 100) * 100)} more saved${when ? ` · about ${when}` : ''}`;
+  }
   else if (card) goal = `Short of your goal by ${((tm * MONTH - sim.out) / MONTH).toFixed(1)} months`;
   else {
     const gap = C.gapFor(S, tm, false, today());
@@ -428,8 +451,8 @@ function heroHTML() {
   return `
   <section class="card hero-main">
     <div>
-      <div class="k">Runway ${status(st)}</div>
-      ${model.cred ? `<div class="seg plan-seg" role="group" aria-label="Plan">
+      <div class="k">${safe ? 'Safety Net' : 'Runway'} ${status(st)}</div>
+      ${model.cred && !safe ? `<div class="seg plan-seg" role="group" aria-label="Plan">
         <button data-action="plan" data-plan="cash" aria-pressed="${!card}">Cash</button>
         <button data-action="plan" data-plan="card" aria-pressed="${card}">With Card</button>
       </div>` : ''}

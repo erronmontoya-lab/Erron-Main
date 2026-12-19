@@ -270,7 +270,7 @@ async function run(name, fn) {
     await p.click('text=Explore with sample data');
     await p.click('nav [data-tab=bills]');
     await p.click('[data-tab=income]');
-    await p.locator('#app .list-row[data-kind=income]').first().click();
+    await p.locator('#app .list-row[data-kind=income]', { hasText: 'Unemployment' }).click();
     await p.fill('dialog [name=end]', '');
     await p.fill('dialog [name=remaining]', '1200');
     await p.fill('dialog [name=gross]', '100');

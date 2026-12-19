@@ -421,3 +421,20 @@ test('twice-a-month pay lands on the 1st and the 15th of each month', () => {
   const s = C.normalizeState({ scenarios: [{ id: 'a', name: 'Job', type: 'job', on: true, p: { amount: 100, freq: 'semimonthly', start: '2027-01-15' } }] });
   assert.equal((s.state || s).scenarios[0].p.freq, 'semimonthly');
 });
+
+test('safety net counts essentials with no income, and the gap reaches the goal', () => {
+  const t = C.parse('2027-01-01');
+  const s = (C.normalizeState({
+    accounts: [{ id: 'c', name: 'Cash', type: 'cash', balance: 10000 }],
+    income: [{ id: 'i', name: 'Pay', amount: 9000, freq: 'monthly', next: '2027-01-15' }],
+    bills: [{ id: 'b', name: 'Rent', amount: 4000, freq: 'monthly', next: '2027-01-01', essential: true },
+            { id: 'f', name: 'Fun', amount: 1000, freq: 'monthly', next: '2027-01-01', essential: false }]
+  }));
+  const st = s.state || s;
+  assert.equal(C.simulate(st, { days: 365 }, t).out, -1, 'with pay, cash never runs out');
+  const net = C.safetyNet(st, { days: 365 }, t);
+  assert.ok(net.out > 0 && net.out < 2 * C.MONTH + 3, 'two rent payments, then the third runs it out');
+  const gap = C.safetyGap(st, 4, t);
+  assert.ok(gap > 9000 && gap < 11500, `five rents fall inside 4 months, so about $10,000 more, got ${gap}`);
+  assert.equal(C.safetyGap(st, 1, t), 0);
+});
